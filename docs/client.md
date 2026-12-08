@@ -124,23 +124,23 @@ Roy keeps the report it has open.
 
 ### Options
 
-| Option        | Default                  | Meaning                                                                                                          |
-| ------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `app`         | Required                 | `{ name, version }` of the subscriber.                                                                           |
-| `user`        | Required                 | `{ name, email }` of who is signed in to the subscriber.                                                         |
-| `onState`     | None                     | Called with each new [state](#states), starting with `connecting`.                                               |
-| `interactive` | `true`                   | Whether this first attempt comes from a click.                                                                   |
-| `takeOver`    | `false`                  | Whether this first attempt takes the link from [another window](#one-linked-window) that holds it.               |
-| `onReport`    | None                     | Called when [`link.report`](#the-open-report) becomes another report, or none.                                   |
-| `log`         | None                     | Receives what the client does, as [the log](#the-log) describes.                                                 |
-| `hub`         | `http://127.0.0.1:44769` | The hub's address. Set it when the stand-in runs on another port.                                                |
-| `origin`      | `location.origin`        | The page's origin, as the browser sends it. The session proofs cover it.                                         |
-| `keyStore`    | `indexedDbKeyStore()`    | Where the pairing is kept. `memoryKeyStore()` keeps it for as long as the page lives.                            |
-| `storage`     | `sessionStorage`         | Where the tab keeps the id of its open event, to find its report after a [reload](#reload).                      |
-| `fetch`       | The global `fetch`       | Replaces `fetch`, for tests.                                                                                     |
-| `WebSocket`   | The global `WebSocket`   | Replaces `WebSocket`, for tests.                                                                                 |
-| `permission`  | The browser's answer     | Replaces the query for the browser's permission to reach loopback. It resolves to `granted`, `denied`, `prompt`. |
-| `reconnect`   | 500 ms and 30 s          | `{ initialMs, maxMs }`: the wait before the second attempt to reconnect, which doubles up to the longest wait.   |
+| Option        | Default                  | Meaning                                                                                                                                                                                                   |
+| ------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`         | Required                 | `{ name, version }` of the subscriber.                                                                                                                                                                    |
+| `user`        | Required                 | `{ name, email }` of who is signed in to the subscriber.                                                                                                                                                  |
+| `onState`     | None                     | Called with each new [state](#states), starting with `connecting`.                                                                                                                                        |
+| `interactive` | `true`                   | Whether this first attempt comes from a click.                                                                                                                                                            |
+| `takeOver`    | `false`                  | Whether this first attempt takes the link from [another window](#one-linked-window) that holds it.                                                                                                        |
+| `onReport`    | None                     | Called when [`link.report`](#the-open-report) becomes another report, or none.                                                                                                                            |
+| `log`         | None                     | Receives what the client does, as [the log](#the-log) describes.                                                                                                                                          |
+| `hub`         | `http://127.0.0.1:44769` | The hub's address. Set it when the stand-in runs on another port.                                                                                                                                         |
+| `origin`      | `location.origin`        | The page's origin, as the browser sends it. The session proofs cover it.                                                                                                                                  |
+| `keyStore`    | `indexedDbKeyStore()`    | Where the pairing is kept. `memoryKeyStore()` keeps it for as long as the page lives.                                                                                                                     |
+| `storage`     | `sessionStorage`         | Where the tab keeps the id of its open event, to find its report after a [reload](#reload).                                                                                                               |
+| `fetch`       | The global `fetch`       | Replaces `fetch`, for tests.                                                                                                                                                                              |
+| `WebSocket`   | The global `WebSocket`   | Replaces `WebSocket`, for tests.                                                                                                                                                                          |
+| `permission`  | The browser's answer     | Replaces the query for the browser's permission to reach loopback. It resolves to `granted`, `denied`, `prompt`.                                                                                          |
+| `reconnect`   | 500 ms, 30 s and 500 ms  | `{ initialMs, maxMs, takenMs }`: the wait before the second attempt to reconnect, which doubles up to the longest wait, and the pause before the client asks once more when [the link is taken](#reload). |
 
 Only the first seven are meant for a page.
 The rest exist for tests and for running the client [in Node](#in-node).
@@ -448,12 +448,16 @@ The report then carries the status and the text of the first open, which may be 
 When that report is not the case on screen, call `closeReport()` from `onReport`, as the sample under [the open report](#the-open-report) does.
 
 A reload is not a takeover, and needs no `takeOver`.
-The client keeps an identifier of its window in the tab's `sessionStorage` and names it each time it subscribes.
-The hub lets a window replace its own subscription, so the page gets through even when it loads again before the hub has seen its old socket close.
+Roy frees the link when it sees the socket of the page before the reload close, which takes milliseconds on one machine.
+A page that is back sooner is refused, as a second window would be, so the client pauses and asks once more before it reports `linked-elsewhere`.
 A reconnect after a lost connection works the same way.
+The pause is 500 ms, and `reconnect.takenMs` changes it.
+
+One reload can still end in `linked-elsewhere` with no other window open: a second reload that comes just as the page connects.
+Roy then holds the link for the page that is gone, for up to 5 seconds, and `link.connect()` gets through after that.
 
 The client takes back only the open event that this tab published, and it reads that id once, when `connect` is called.
-Use one link per tab: a second one, as in a frame of the same origin, names the same window and so replaces the first.
+Use one link per tab: a second one, as in a frame of the same origin, is refused like any second window, and the two would keep their ids in the same place.
 
 "This tab" means the tab, whatever page it now shows, since `sessionStorage` belongs to the tab and the origin and not to one page.
 Several things follow.
@@ -462,12 +466,15 @@ Several things follow.
   A page that calls `openReport` for its own case as soon as it has connected replaces that report without ever having it.
   A page that first waits for something, as the sample above waits for `loadStored`, has the earlier report in between, and `onReport` says so.
 - A page in a sandboxed frame has no `sessionStorage`, and finds nothing after a reload.
-  It also gets a new window identifier with each load, so a load that comes before the hub has seen the old socket close is refused, and `link.connect()` then gets through.
 
 There is one known limit.
 "Duplicate tab" copies `sessionStorage`, and so does `window.open` unless the window is opened with `noopener`.
-The copy then counts as the same window: it replaces the original without a takeover and takes its report back, and the original stops with `replaced`.
-We have not tried the `window.open` case, which follows from the HTML standard.
+The copy so holds the id of the original's open event.
+It is refused like any second window, and the original keeps the link and its report.
+A link that was refused forgets the id, so a click on "Link this window" in the copy takes the link and no report, as in any other window.
+A copy that takes over as it loads, with `takeOver` passed to `connect`, was never refused.
+It takes the original's report back, as a reloaded page would, and learns of it through `onReport`.
+A page that calls `openReport` for its own case on load is not affected, since that case replaces the report.
 
 When a tab closes with a report open, Roy keeps the report until a subscriber opens another one or closes it.
 Until then no subscriber has the report open, and a sign that Roy sends fails at once, with that as the reason.
@@ -484,7 +491,7 @@ All tabs of one origin in one browser share the pairing, so the user approves th
 
 A second window that connects is refused, and its state becomes `linked-elsewhere`.
 The window that holds the link notices nothing.
-The client does not ask again on its own.
+The client asks twice, half a second apart, since a page that has just gone may still hold the link, and then does not ask again on its own.
 `link.connect()` asks again, and succeeds once the other window has closed or disconnected.
 `link.connect({ takeOver: true })` takes the link at once.
 
@@ -511,7 +518,7 @@ Pass `takeOver` only where a person chose this window.
 In an application with a worklist window beside a viewer window, only the window that holds the report should connect.
 The other one does not call `connect` at all, so that it neither holds the link nor asks for it.
 
-A [reload](#reload) is not a takeover, and its one known limit is a duplicated tab.
+A [reload](#reload) is not a takeover, and its one known limit is a copy of the tab that takes over as it loads.
 
 Whether one linked window at a time fits is the part we are least sure of, and [the README](../README.md#feedback) asks for views on it.
 
