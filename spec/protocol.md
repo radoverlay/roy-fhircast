@@ -144,6 +144,8 @@ This document is version 0.
    It tells the page that a pairing is needed because Roy no longer recognizes this browser.
 3. Only a request from the user after that, such as a click on a button in the page, makes the client pair again.
    The client replaces the stored key once the new pairing has succeeded, and a pairing that is denied or times out leaves it in place.
+4. A session that succeeds under the stored pairing shows that the hub knows it after all.
+   A 401 that comes later is then handled from rule 2 again: the page is told first, and only a request after that pairs.
 
 The same holds on page load, on a reconnect and when a token is renewed.
 The client never pairs on its own, since a pairing raises a prompt in Roy, and since a 401 does not show who answered.

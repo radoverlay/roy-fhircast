@@ -95,6 +95,30 @@ test("a pairing the hub does not know is kept, and only a second request pairs a
   expect((await keyStore.get(hub.origin))?.pairingId).not.toBe(forgotten?.pairingId);
 });
 
+test("a session that Roy recognized makes the next 401 wait with the notice again", async () => {
+  await start();
+  const { link, browser } = await client();
+  const waiting = { status: "pairing-needed", reason: "not-recognized" };
+  const refuseOnce = () => {
+    browser.intercept = (line) => {
+      if (line !== "POST /session") return undefined;
+      browser.intercept = undefined;
+      return new Response(null, { status: 401 });
+    };
+  };
+  link.disconnect();
+  refuseOnce();
+  expect(await link.connect()).toEqual(waiting);
+  // Roy knows the pairing after all, so the click that follows makes no new one.
+  expect(await link.connect()).toMatchObject({ status: "connected" });
+
+  link.disconnect();
+  refuseOnce();
+  browser.requests.length = 0;
+  expect(await link.connect()).toEqual(waiting);
+  expect(browser.requests).toEqual([CONFIGURATION, "POST /session"]);
+});
+
 test("a pairing that is not approved leaves the stored key in place", async () => {
   let decision = true;
   const hub = await start({ pairing: () => decision });

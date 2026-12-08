@@ -138,6 +138,9 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       const pairing = await newPairing(interactive && told, live, "not-recognized");
       result = await startSession(target, pairing, user, origin);
       live();
+    } else if (typeof result !== "string") {
+      // Roy knows the pairing after all, so a later 401 is told to the page first again.
+      unrecognized = undefined;
     }
     if (typeof result !== "string") return result;
     throw stopped(result === "unknown-pairing" ? "hub-error" : result);
