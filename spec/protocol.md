@@ -265,12 +265,13 @@ Forgetting a pairing also ends its tokens and its unused socket addresses, so a 
 The hub sends each event on the socket as `{ timestamp, id, event }`.
 The subscriber answers on the socket with `{ id, status }`.
 
-| Status | Meaning        |
-| ------ | -------------- |
-| 200    | Acted on.      |
-| 202    | Received only. |
-| 409    | Refused.       |
-| 5xx    | Failed.        |
+| Status    | Meaning                        |
+| --------- | ------------------------------ |
+| 200       | Acted on.                      |
+| 202       | Received only.                 |
+| 409       | Refused.                       |
+| Other 4xx | Not understood, such as a 400. |
+| 5xx       | Failed.                        |
 
 Send `status` as a number, and accept a number or a string.
 Any 2xx is success and anything else is a failure.
@@ -295,7 +296,8 @@ The hub cuts a `message` longer than 500 characters.
 The subscriber should answer within 10 seconds.
 After 10 seconds the hub treats the event as unanswered, and tells Roy.
 It keeps the subscription and does not send the event again on its own.
-An answer that arrives later still counts.
+An answer that arrives later still counts for a status change, as [confirming a status change](#confirming-a-status-change) says.
+A late answer to a draft changes nothing, since Roy has moved on to a newer draft by then.
 The hub ignores an answer whose `id` it does not know.
 
 ### Publish
@@ -392,7 +394,9 @@ It answers 200 to a draft once the text is stored, or 202 if it only received it
 How often Roy sends one is Roy's choice and not part of this protocol.
 
 The subscriber handles updates one at a time, in the order they arrive.
-It answers 409 to an update for a report it does not have open, and 400 to one it cannot read.
+It answers 400 to an update it cannot read.
+It answers 202 to an update for a report that it does not have open, since another subscriber may have it open.
+A 409 or a 5xx would say that the update failed, which this subscriber cannot know.
 
 ### DiagnosticReport-close
 
@@ -617,9 +621,24 @@ The same rules cover sign, preliminary sign, addendum and discard.
 | An error status, or a `syncerror`                    | Sign failed, with the reason. The case stays open.              |
 | Neither within 10 seconds                            | Sign not confirmed. The case stays open and Roy offers a retry. |
 
-Roy does not take a 202 as the confirmation of a status change, and keeps waiting for a 200 or the close.
+Roy never takes a 202 as the confirmation of a status change.
 A `syncerror` counts when it names the status event, or names no event at all.
 A 200 that arrives after the 10 seconds still confirms.
+
+### Several subscribers
+
+Roy combines the answers of every subscriber that the hub sent the update to.
+
+- A 200 from any subscriber confirms the update.
+- An error status from any subscriber fails it, with that subscriber's reason. Since a subscriber without the report answers 202, an error comes from one that has it open.
+- A 202 settles nothing while another subscriber has yet to answer.
+- Once every subscriber has answered and none answered 200 or an error, Roy does not wait for the 10 seconds. A status change fails at once, with the reason that no subscriber has the report open. A draft counts as received, which tells Roy that it arrived and not that it is stored.
+- An update that the hub could send to no subscriber fails at once in the same way.
+
+A subscriber that loses its socket before it answers leaves the update to the 10 seconds.
+A 200 that follows a failure still confirms, as one that follows the 10 seconds does.
+
+### Retry
 
 A retry reuses the same event `id`.
 It is the same event again, with the same `context.versionId` and `context.priorVersionId`, so the subscriber checks for a repeated `id` before it compares versions.

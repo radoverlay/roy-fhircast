@@ -6,7 +6,7 @@ import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { ACTION_STATUS, type StatusAction } from "../protocol/status.ts";
 import { Failure, Refusal } from "./reports.ts";
-import { CASE, gate, openReport, useHub } from "./testing.ts";
+import { CASE, CLIENT_APP, gate, openReport, useHub } from "./testing.ts";
 import type { StatusMeta, UpdateMeta } from "./types.ts";
 
 const { start, client, opened } = useHub();
@@ -210,7 +210,7 @@ test("a retry does not run a handler that is still running, or one that succeede
   expect(observed.events.filter(({ type }) => type === "event")).toHaveLength(1);
 });
 
-test("an update for a report that this link does not have open is refused", async () => {
+test("an update for a report that this link does not have open is only received", async () => {
   const { hub, link } = await opened();
   let drafts = 0;
   link.onReportText(() => {
@@ -222,11 +222,15 @@ test("an update for a report that this link does not have open is refused", asyn
   await publish(hub, other.session, buildEvent(hub.topic, EVENTS.open, openContext(resources)));
   expect(hub.report?.id).toBe("report-2");
 
-  expect(await hub.sendText("Befund")).toMatchObject({
-    result: "failed",
-    status: 409,
-    reason: "The report is not open here.",
+  // The other subscriber may have the report open, so this one does not fail the update.
+  const answers: unknown[] = [];
+  hub.observe((event) => {
+    if (event.type === "answer" && event.eventName === EVENTS.update) answers.push(event);
   });
+  void hub.sendText("Befund");
+  await expect
+    .poll(() => answers, { interval: 2 })
+    .toMatchObject([{ status: 202, subscriber: { name: CLIENT_APP.name } }]);
   expect(drafts).toBe(0);
   await other.close();
 });

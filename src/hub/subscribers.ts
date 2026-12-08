@@ -56,6 +56,7 @@ export function createSubscribers(options: Options) {
     socket.send(data, sent);
   }
 
+  /** Gives how many subscribers the event was sent to. */
   function send(receivers: Iterable<Subscriber>, envelope: EventEnvelope) {
     const { id } = envelope;
     const name = envelope.event["hub.event"];
@@ -77,6 +78,7 @@ export function createSubscribers(options: Options) {
         if (drop) setImmediate(() => subscriber.socket.terminate());
       });
     }
+    return wanting.length;
   }
 
   function syncError(failed: Subscriber, error: SyncError) {

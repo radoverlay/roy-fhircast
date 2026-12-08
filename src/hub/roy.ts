@@ -13,13 +13,17 @@ type Update<A extends Action = Action> = {
   action: A;
   result: "pending" | Outcome["result"];
   reason?: string;
+  /** How many subscribers were sent the event, and how many of them have yet to answer. */
+  sent: number;
+  awaited: number;
   resolve?: (outcome: Outcome) => void;
   timer?: ReturnType<typeof setTimeout>;
 };
 
 type Options = {
   topic: Topic;
-  broadcast: (envelope: EventEnvelope) => void;
+  /** Sends the event to the subscribers, and gives how many it was sent to. */
+  broadcast: (envelope: EventEnvelope) => number;
   answerTimeoutMs: number;
   emit: (event: HubEvent) => void;
 };
@@ -76,7 +80,19 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       buildEvent(topic.id, EVENTS.update, context, versions),
     );
     if (!event) throw new Error("The topic refused the update.");
-    return { event, reportId: open.id, action, result: "pending" };
+    return { event, reportId: open.id, action, result: "pending", sent: 0, awaited: 0 };
+  }
+
+  /** Every subscriber that was sent the event has answered, and none acted on it or failed. */
+  function onlyReceived(update: Update) {
+    if (update.result !== "pending") return;
+    const eventId = update.event.id;
+    // A 202 says that a draft arrived. It never says that a status change was performed.
+    if (update.action === "draft" && update.sent > 0) {
+      settle(update, { eventId, result: "confirmed", by: "answer", status: 202 });
+    } else {
+      settle(update, { eventId, result: "failed", reason: "No subscriber has the report open." });
+    }
   }
 
   function publish(update: Update): Promise<Outcome> {
@@ -91,8 +107,10 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     const outcome = new Promise<Outcome>((resolve) => {
       update.resolve = resolve;
     });
-    broadcast(update.event);
+    update.sent = broadcast(update.event);
+    update.awaited = update.sent;
     emitReport();
+    if (update.sent === 0) onlyReceived(update);
     return outcome;
   }
 
@@ -125,12 +143,15 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     answered({ id, status, message }: AnswerFrame) {
       const update = updates.get(id);
       if (!update) return;
+      update.awaited--;
       if (!isSuccess(status)) {
+        // A subscriber without the report answers 202, so an error comes from one that has it.
         const reason = message ?? `The subscriber answered with status ${status}.`;
         settle(update, { eventId: id, result: "failed", reason, status });
-      } else if (update.action === "draft" || status !== 202) {
-        // A 202 says the event was only received, which does not confirm a status change.
+      } else if (status !== 202) {
         settle(update, { eventId: id, result: "confirmed", by: "answer", status });
+      } else if (update.awaited <= 0) {
+        onlyReceived(update);
       }
     },
 

@@ -10,7 +10,14 @@ import {
 import type { ReportStatus } from "../fhir/types.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { type Hub, type HubOptions, startHub } from "./hub.ts";
-import { connect, currentContext, publish, type TestSubscriber, watch } from "./testing.ts";
+import {
+  connect,
+  currentContext,
+  publish,
+  subscribe,
+  type TestSubscriber,
+  watch,
+} from "./testing.ts";
 
 let hub: Hub;
 let subscriber: TestSubscriber;
@@ -165,14 +172,74 @@ test("a close that carries the new status confirms it when the answer was lost",
   expect(hub.report).toBeUndefined();
 });
 
-test("a 202, or a close with another status, does not confirm a status change", async () => {
-  await start(SHORT);
+const NOBODY = "No subscriber has the report open.";
+
+test("a 202 never confirms a status change, and fails it once nobody else can answer", async () => {
+  await start();
   const outcome = hub.setStatus("sign");
   const event = await subscriber.event();
   subscriber.answer(event.id, 202);
-  await close("partial");
-  expect(await outcome).toEqual({ eventId: event.id, result: "unconfirmed" });
-  await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
+  expect(await outcome).toEqual({ eventId: event.id, result: "failed", reason: NOBODY });
+  expect(hub.report?.statusChange).toMatchObject({ result: "failed", reason: NOBODY });
+});
+
+test("with two subscribers a 200 from either confirms, whatever the idle one says", async () => {
+  await start();
+  const idle = await subscribe(hub, subscriber.session);
+  await idle.event();
+
+  const sign = hub.setStatus("sign");
+  const event = await subscriber.event();
+  idle.answer((await idle.event()).id, 202);
+  subscriber.answer(event.id);
+  expect(await sign).toMatchObject({ result: "confirmed", by: "answer", status: 200 });
+});
+
+test("with two subscribers an error from the one with the report fails the update", async () => {
+  await start();
+  const idle = await subscribe(hub, subscriber.session);
+  await idle.event();
+
+  const draft = hub.sendText("Befund");
+  idle.answer((await idle.event()).id, 202);
+  subscriber.answer((await subscriber.event()).id, 500, "The report could not be stored.");
+  expect(await draft).toMatchObject({
+    result: "failed",
+    reason: "The report could not be stored.",
+  });
+});
+
+test("when every subscriber only received the event, Roy does not wait for the timeout", async () => {
+  await start();
+  const idle = await subscribe(hub, subscriber.session);
+  await idle.event();
+  const observed = watch(hub);
+
+  // A draft that arrived and was stored nowhere is known to be received, and no more.
+  const draft = hub.sendText("Befund");
+  let settled = false;
+  void draft.then(() => {
+    settled = true;
+  });
+  idle.answer((await idle.event()).id, 202);
+  await observed.next("answer");
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  subscriber.answer((await subscriber.event()).id, 202);
+  expect(await draft).toMatchObject({ result: "confirmed", status: 202 });
+
+  const sign = hub.setStatus("sign");
+  idle.answer((await idle.event()).id, 202);
+  subscriber.answer((await subscriber.event()).id, 202);
+  expect(await sign).toMatchObject({ result: "failed", reason: NOBODY });
+});
+
+test("with no subscriber connected an update fails at once", async () => {
+  await start();
+  await subscriber.close();
+  await expect.poll(() => hub.subscribers).toEqual([]);
+  expect(await hub.sendText("Befund")).toMatchObject({ result: "failed", reason: NOBODY });
+  expect(await hub.setStatus("sign")).toMatchObject({ result: "failed", reason: NOBODY });
 });
 
 test("an error status fails the change with its reason, and the case stays open", async () => {
@@ -196,7 +263,6 @@ test("a syncerror from the subscriber fails the change with its reason", async (
   await start();
   const outcome = hub.setStatus("sign");
   const event = await subscriber.event();
-  subscriber.answer(event.id, 202);
   const error = { diagnostics: "The signature was refused.", eventId: event.id };
   await publish(
     hub,

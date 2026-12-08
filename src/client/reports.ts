@@ -178,11 +178,11 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       return void reconcile();
     }
     const report = atHub;
-    const elsewhere = "The report is not open here.";
-    if (report?.facts.report.id !== reportId) return answer(409, elsewhere);
+    // Received only: the report is not open here, and another subscriber may have it open.
+    if (report?.facts.report.id !== reportId) return answer(202);
     // A retry repeats its versions too, so they are compared on the first delivery only.
     if (priorVersionId === report.versionId || handled.has(event.id)) report.versionId = versionId;
-    else if (!(await refresh(report))) return answer(409, elsewhere);
+    else if (!(await refresh(report))) return answer(202);
 
     const meta = { eventId: event.id, reportId, versionId, priorVersionId };
     let run;
