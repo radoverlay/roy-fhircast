@@ -1,0 +1,19 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The hub no longer knows the pairing, and the subscriber does not pair on its own",
+  "given": ["02-session-start"],
+  "steps": [
+    { "actor": "roy", "action": "forget-pairings" },
+    { "actor": "roy", "action": "drop-socket" },
+    { "actor": "hub", "socket": "closed" },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": { "pairingId": { "$var": "pairingId" }, "clientNonce": { "$new": "clientNonce" } }
+      }
+    },
+    { "actor": "hub", "response": { "status": 401 } }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The hub's proof is wrong, and the subscriber stops before it proves itself",
+  "consumers": ["client", "page"],
+  "steps": [
+    { "actor": "roy", "action": "wrong-hub-proof" },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "connect" },
+      "request": {
+        "method": "POST",
+        "path": "/pair",
+        "json": {
+          "client": { "name": { "$like": "Example Worklist" }, "version": { "$like": "1.0.0" } },
+          "protocolVersions": [0]
+        }
+      }
+    },
+    { "actor": "roy", "action": "approve-pairing" },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": { "pairingId": { "$new": "pairingId" }, "secret": { "$new": "secret" } }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": { "pairingId": { "$var": "pairingId" }, "clientNonce": { "$new": "clientNonce" } }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hubNonce": { "$new": "hubNonce" },
+          "hubProof": { "$like": "a proof that does not verify" }
+        }
+      }
+    }
+  ]
+}

@@ -42,6 +42,16 @@ test("every variable is set by the message that uses it, or by an earlier one", 
   expect(unset).toEqual([]);
 });
 
+test("a scenario starts with the steps of its given scenarios, each once", () => {
+  const steps = scenarios.get("02-session-unknown-pairing")?.steps ?? [];
+  expect([...new Set(steps.map(({ from }) => from.split(" ")[0]))]).toEqual([
+    "01-pair-approved",
+    "02-session-start",
+    "02-session-unknown-pairing",
+  ]);
+  expect(steps.map(({ given }) => given).lastIndexOf(true)).toBe(steps.length - 6);
+});
+
 test("each case on the wire is what the client builds from its facts", () => {
   for (const { facts, report, patient, studies } of Object.values(fixtures.cases)) {
     const { status: _, presentedForm: __, ...core } = buildCase(facts).report;
