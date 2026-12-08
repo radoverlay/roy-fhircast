@@ -1,0 +1,119 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The hub refuses an update or a close for a report that is not the open one",
+  "consumers": ["hub"],
+  "given": ["03-open-one-study"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "json": {
+          "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+          "id": { "$new": "otherId" },
+          "event": {
+            "hub.topic": { "$var": "topic" },
+            "hub.event": "DiagnosticReport-update",
+            "context.versionId": { "$var": "openVersion" },
+            "context": [
+              { "$fixture": "cases.existing-text.update.report" },
+              { "$fixture": "cases.existing-text.update.patient" },
+              {
+                "key": "updates",
+                "resource": {
+                  "resourceType": "Bundle",
+                  "type": "transaction",
+                  "entry": [
+                    {
+                      "request": { "$fixture": "cases.existing-text.update.request" },
+                      "resource": {
+                        "$fixture": "cases.existing-text.update.resource",
+                        "status": "partial",
+                        "presentedForm": [
+                          {
+                            "contentType": "text/plain; charset=utf-8",
+                            "data": { "$base64": { "$fixture": "texts.draft-2" } }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    { "actor": "hub", "response": { "status": 409 } },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "json": {
+          "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+          "id": { "$new": "closeId" },
+          "event": {
+            "hub.topic": { "$var": "topic" },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": { "$fixture": "cases.existing-text.report", "status": "partial" }
+              },
+              { "key": "patient", "resource": { "$fixture": "cases.existing-text.patient" } },
+              { "key": "study", "resource": { "$fixture": "cases.existing-text.studies.0" } }
+            ]
+          }
+        }
+      }
+    },
+    { "actor": "hub", "response": { "status": 409 } },
+    { "actor": "roy", "action": "send-text", "text": { "$fixture": "texts.draft-1" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "draftId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "version" },
+          "context.priorVersionId": { "$var": "openVersion" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-1" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": { "$var": "draftId" }, "status": 200 } },
+    { "actor": "roy", "sees": "confirmed", "event": { "$var": "draftId" } }
+  ]
+}
