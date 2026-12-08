@@ -71,10 +71,6 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   }
   const { storage = tabStorage() } = options;
   const openKey = `roy-fhircast.open:${hub}`;
-  const windowKey = `roy-fhircast.window:${hub}`;
-  // Made once for the tab, so that a reload subscribes as the window that it was before.
-  const windowId = storage?.getItem(windowKey) ?? crypto.randomUUID();
-  storage?.setItem(windowKey, windowId);
   const request = loopbackFetch(options.fetch ?? ((url, init) => fetch(url, init)));
   const target = { request, hub };
   const SocketImpl: new (url: string) => Socket = options.WebSocket ?? WebSocket;
@@ -161,7 +157,6 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       "hub.mode": "subscribe",
       "hub.topic": topic,
       "hub.events": events.join(","),
-      "roy.window": windowId,
       ...(takeOver && { "roy.takeover": "true" }),
     };
     const response = await request(url, {

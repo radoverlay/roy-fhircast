@@ -6,7 +6,7 @@ import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { memoryKeyStore } from "./keys.ts";
 import { memoryStorage } from "./node.ts";
-import { CASE, openReport, useHub } from "./testing.ts";
+import { CASE, openReport, type TestClient, useHub } from "./testing.ts";
 import type { Link } from "./types.ts";
 
 const { start, client } = useHub();
@@ -22,6 +22,12 @@ async function tab() {
   return { hub, kept, first };
 }
 
+/** The page goes away without a close, as on a reload, and the hub sees its socket go. */
+async function leave(hub: Hub, { link }: TestClient) {
+  link.disconnect();
+  await expect.poll(() => hub.subscriber).toBeUndefined();
+}
+
 const eventsOf = (hub: Hub) => {
   const observed = watch(hub);
   return () => observed.events.flatMap((seen) => (seen.type === "event" ? [seen.event] : []));
@@ -29,8 +35,7 @@ const eventsOf = (hub: Hub) => {
 
 test("after a reload the page finds the report that it had open", async () => {
   const { hub, kept, first } = await tab();
-  // A reload ends the page without a close.
-  first.link.disconnect();
+  await leave(hub, first);
   const published = eventsOf(hub);
 
   const reports: Link["report"][] = [];
@@ -56,7 +61,7 @@ test.each(["draft", "sign"] as const)(
   "a %s that arrives before the open of the reloaded page is handled",
   async (action) => {
     const { hub, kept, first } = await tab();
-    first.link.disconnect();
+    await leave(hub, first);
     // Roy sends the update as soon as the page is back, before the open that the page publishes.
     const outcome = new Promise((resolve) => {
       const stop = hub.observe((event) => {
@@ -90,8 +95,7 @@ test.each(["draft", "sign"] as const)(
 
 test("a tab never takes a report that it did not open itself", async () => {
   const { hub, kept, first } = await tab();
-  first.link.disconnect();
-  await expect.poll(() => hub.subscriber).toBeUndefined();
+  await leave(hub, first);
   const published = eventsOf(hub);
   const observed = watch(hub);
 
@@ -105,25 +109,25 @@ test("a tab never takes a report that it did not open itself", async () => {
 
 test("a link never takes a report that another link of its tab opened", async () => {
   const hub = await start();
-  // Same-origin frames of one tab share the pairing and the tab's storage, so they are one
-  // window to the hub, and the later one replaces the subscription of the earlier.
+  // Same-origin frames of one tab share the pairing and the tab's storage, and each is a
+  // window of its own to the hub.
   const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
   const idle = await client(kept);
-  const other = await client(kept);
+  const other = await client({ ...kept, takeOver: true });
   await idle.state("stopped");
   await openReport(other, hub);
 
   const observed = watch(hub);
-  await idle.link.connect();
+  await idle.link.connect({ takeOver: true });
   expect(await observed.next("answer")).toMatchObject({ eventName: EVENTS.open, status: 202 });
   expect(idle.link.report).toBeUndefined();
-  expect(other.link.state).toEqual({ status: "stopped", reason: "replaced" });
+  expect(await other.state("stopped")).toEqual({ status: "stopped", reason: "replaced" });
 });
 
 test("a report that the page closed is not found again after a reload", async () => {
   const { hub, kept, first } = await tab();
   await first.link.closeReport();
-  first.link.disconnect();
+  await leave(hub, first);
   // Another window publishes an open under no id that this tab knows.
   const other = { session: await startSession(hub, await pair(hub)) };
   await publish(
@@ -144,7 +148,7 @@ test("a page reloaded between its 200 and its close gets no draft over the signe
   // The page goes away while its close is on the way, and the close never arrives.
   first.browser.intercept = (line) => (line === "POST /hub" ? new Promise(() => {}) : undefined);
   expect(await hub.setStatus("sign")).toMatchObject({ result: "confirmed" });
-  first.link.disconnect();
+  await leave(hub, first);
 
   // The reloaded page has forgotten the sign, and would store a draft as it did before.
   const { link } = await client(kept);
@@ -157,7 +161,7 @@ test("a page reloaded between its 200 and its close gets no draft over the signe
 
 test("the next page in the tab learns of the report that the page before it had open", async () => {
   const { hub, kept, first } = await tab();
-  first.link.disconnect();
+  await leave(hub, first);
   // A navigation keeps the tab's storage, and the new page shows another case.
   const reports: (string | undefined)[] = [];
   const { link } = await client({ ...kept, onReport: (report) => void reports.push(report?.id) });

@@ -250,7 +250,7 @@ The hub answers 400 to a request it cannot read, or one that names a topic other
 
 The subscriber sends a form-encoded `POST` to `hub.url` with `hub.channel.type=websocket`, `hub.mode=subscribe`, `hub.topic` and `hub.events`.
 `hub.events` is the event names joined by commas.
-Two more fields, `roy.window` and `roy.takeover`, are this link's own, and [one subscription](#one-subscription) says what they do.
+One more field, `roy.takeover`, is this link's own, and [one subscription](#one-subscription) says what it does.
 The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessable WebSocket address under `ws://127.0.0.1:44769/`.
 
 ```json
@@ -297,20 +297,10 @@ While a subscription exists, the hub answers 409 to another subscribe request, w
 The client then tells the page that Roy is linked in another window, and does not try again on its own.
 The hub answers 400 to a subscribe request that it cannot read, whether or not a subscription exists.
 
-Two fields of the subscribe request, both optional, make it replace the subscription that exists, where the hub would otherwise answer 409.
-
-| Field          | Value                       | What the request replaces                                        |
-| -------------- | --------------------------- | ---------------------------------------------------------------- |
-| `roy.takeover` | `true`                      | Whatever subscription exists. This is a takeover.                |
-| `roy.window`   | An identifier of the window | The subscription that was made with the same identifier, if any. |
-
-A takeover is the page's choice, and the client never asks for one on its own.
-
-The client makes the window's identifier: a random string, kept in the tab's `sessionStorage` and sent with every subscribe request.
-A page that reloads, and a client that connects again after it lost its socket, so replace their own subscription, also when the hub has not yet seen the old socket end.
-What happens does not depend on which of the two the hub sees first.
-The identifier is not a credential: a subscribe request needs a token, and whoever holds a token can take over.
-A subscription that was made without `roy.window` is replaced by a takeover only.
+A subscribe request that carries the field `roy.takeover` with the value `true` replaces whatever subscription exists, where the hub would otherwise answer 409.
+This is a takeover.
+It is the page's choice, and the client never asks for one on its own.
+Nothing else replaces a subscription: the hub does not tell one window from another, so a request from the page that held the subscription before is refused like any other while that subscription exists.
 
 To replace a subscription, the hub ends it before it answers the request.
 It sends the `denied` frame with `"roy.reason": "replaced"` beside the other fields, and closes the socket.
@@ -865,7 +855,7 @@ When the hub answers 401 to a request that carries the token, the client starts 
 ### Lost socket
 
 1. The client starts a new session, waiting longer after each failed attempt.
-2. It subscribes again, with the same `roy.window`, so that the hub replaces the earlier subscription if it still holds it.
+2. It subscribes again.
 3. The hub confirms the subscription and resends the current open event, if there is one.
 4. When the client has a report open, it calls [get current context](#get-current-context).
 
@@ -903,7 +893,7 @@ A page that reloads loses its socket and its state, while the hub still holds th
 The page cannot say in time that it is going away, so it publishes no close.
 
 A reload is not a takeover.
-The page subscribes with the `roy.window` that the tab keeps in `sessionStorage`, which replaces the subscription from before the reload if the hub still holds it, as [one subscription](#one-subscription) says.
+The page subscribes like any other, and the topic is free once the hub has seen the socket from before the reload end.
 
 The client also keeps the `id` of its latest accepted open event in the tab's `sessionStorage`, and removes it when the report is no longer open.
 The stored value is an event `id` and nothing else.
@@ -927,9 +917,9 @@ The resent open carries the status and the text of the first broadcast.
 A page that stored drafts or a status since then opens the report again with what it has stored.
 
 One limit is known.
-A copy of a tab's `sessionStorage` holds both the window's identifier and the `id` of the open event.
+A copy of a tab's `sessionStorage` holds the `id` of the open event.
 "Duplicate tab" makes such a copy, and so may a window that the page opens.
-The copy then counts as the same window: when it subscribes it replaces the original's subscription without a takeover, and it takes the original's report back.
+The copy is refused like any second window.
 
 ## Several studies on one report
 
@@ -955,8 +945,8 @@ Event names compare without regard to case, as in FHIRcast.
 | A subscriber that does not answer              | FHIRcast says the hub shall unsubscribe it. This hub keeps it, so that Roy can retry a status change. |
 | Answer frame                                   | May carry `message` beside `id` and `status`.                                                         |
 | Several subscribers on a topic                 | FHIRcast lets a hub have many. This hub has [one subscription](#one-subscription) per topic.          |
-| A subscribe request while one is subscribed    | Refused with 409, unless it carries `roy.takeover` or the `roy.window` of the subscription.           |
-| Subscribe request and `denied` frame           | The request may carry `roy.window` and `roy.takeover`, and the frame `roy.reason`.                    |
+| A subscribe request while one is subscribed    | Refused with 409, unless it carries `roy.takeover`.                                                   |
+| Subscribe request and `denied` frame           | The request may carry `roy.takeover`, and the frame `roy.reason`.                                     |
 | Unsubscribe                                    | There is no `hub.mode` of `unsubscribe`. A subscriber ends its subscription by closing the socket.    |
 | Renewing a subscription                        | Not offered. Each subscribe request gives a new address, which accepts one socket within 5 seconds.   |
 | `syncerror` from the hub                       | Not sent. FHIRcast has a hub tell the other subscribers of one that failed or went away.              |

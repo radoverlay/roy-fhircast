@@ -113,10 +113,7 @@
           "hub.topic": {
             "$var": "topic"
           },
-          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
-          "roy.window": {
-            "$new": "window2"
-          }
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
         }
       }
     },

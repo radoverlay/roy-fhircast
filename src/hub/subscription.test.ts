@@ -65,12 +65,11 @@ test("a topic has one subscription, and another request is refused with 409", as
   const again = await refused(subscribeForm());
   expect(again.status).toBe(409);
   expect(await again.json()).toEqual(TAKEN);
-  // Whichever website it comes from, and whatever window it names.
+  // Whichever website it comes from.
   const other = await startSession(hub, await pair(hub, { origin: "http://localhost:9999" }), {
     origin: "http://localhost:9999",
   });
   await expect(subscribe(hub, other, { origin: "http://localhost:9999" })).rejects.toThrow("409");
-  expect((await refused({ ...subscribeForm(), "roy.window": "window-2" })).status).toBe(409);
   expect((await refused({ ...subscribeForm(), "roy.takeover": "false" })).status).toBe(409);
   // A request that the hub cannot read is answered 400 all the same.
   expect((await refused({ ...subscribeForm(), "hub.events": "" })).status).toBe(400);
@@ -97,18 +96,6 @@ test("a takeover replaces the subscription, which gets a denial frame", async ()
   await subscribe(hub, first.session, { takeOver: true });
   expect(await second.next()).toEqual(REPLACED);
   expect(hub.subscriber?.name).toBe("Example Worklist");
-});
-
-test("a request that names the window of the subscription replaces it without a takeover", async () => {
-  await start();
-  const first = await connect(hub, { window: "window-1" });
-  // As after a reload, before the hub has seen the socket of the page before it close.
-  const again = await subscribe(hub, first.session, { window: "window-1" });
-  expect(await first.next()).toEqual(REPLACED);
-  await first.closed;
-  expect(hub.subscriber).toBeDefined();
-  await expect(subscribe(hub, first.session, { window: "window-2" })).rejects.toThrow("409");
-  expect(again.frames).toEqual([]);
 });
 
 test("a subscription whose socket has not opened holds the topic, for 5 seconds", async () => {
@@ -167,7 +154,7 @@ test("a socket address works once, and only from an allowed origin", async () =>
   await start();
   const { access_token: token } = await startSession(hub, await pair(hub));
   const endpoint = async () => {
-    const form = { ...subscribeForm(), "roy.window": "window-1" };
+    const form = { ...subscribeForm(), "roy.takeover": "true" };
     const response = await request(hub, hub.url, { token, form });
     return (await answer<SubscribeResponse>(response))["hub.channel.endpoint"];
   };

@@ -128,9 +128,8 @@ export async function startHub(options: HubOptions = {}) {
       return { status: 400 };
     }
     const { origin: from, pairingId } = session;
-    const window = form.get("roy.window") || undefined;
     const id = subscription.reserve(
-      { info: infoOf(session), events, origin: from, pairingId, window },
+      { info: infoOf(session), events, origin: from, pairingId },
       form.get("roy.takeover") === "true",
     );
     if (!id) return { status: 409, body: TAKEN };

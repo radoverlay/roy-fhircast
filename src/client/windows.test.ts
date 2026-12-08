@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
 import { watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
-import { memoryKeyStore } from "./keys.ts";
-import { memoryStorage } from "./node.ts";
 import { CASE, openReport, useHub } from "./testing.ts";
 
 const { start, client } = useHub();
@@ -112,18 +110,4 @@ test("a window that takes over on load opens its own case over the report it fou
   await first.state("stopped");
   await second.link.openReport({ ...CASE, report: { id: "report-2" } });
   expect(hub.report?.id).toBe("report-2");
-});
-
-test("a page that loads again before its old socket is gone keeps the link and its report", async () => {
-  const hub = await start();
-  const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
-  const before = await client(kept);
-  await openReport(before, hub);
-  // The page before the reload is gone, though the hub still holds its socket.
-  const reloaded = await client(kept);
-  expect(reloaded.statuses()).toEqual(["connecting", "connected"]);
-  await expect.poll(() => reloaded.link.report?.id).toBe("report-1");
-  expect(hub.report?.id).toBe("report-1");
-  // "Duplicate tab" copies the storage too, and the original then finds itself replaced.
-  expect(await before.state("stopped")).toEqual({ status: "stopped", reason: "replaced" });
 });

@@ -17,8 +17,6 @@ type Subscription = {
   /** The origin that subscribed, which alone may open the socket. */
   origin: string;
   pairingId: string;
-  /** The `roy.window` of the request, which lets a later request of that window replace this one. */
-  window?: string;
 };
 
 type Subscriber = Subscription & {
@@ -140,13 +138,10 @@ export function createSubscription(options: Options) {
   return {
     /**
      * Takes the topic for a subscription, and gives the unguessable id of its endpoint.
-     * Undefined while another subscription holds the topic, unless this one takes it over or
-     * comes from the window that holds it.
+     * Undefined while another subscription holds the topic, unless this one takes it over.
      */
     reserve(subscription: Subscription, takeOver: boolean) {
-      const holder = subscriber ?? reserved.get(endpoint);
-      const own = holder?.window !== undefined && holder.window === subscription.window;
-      if (holder && !takeOver && !own) return undefined;
+      if (!takeOver && (subscriber ?? reserved.get(endpoint))) return undefined;
       if (subscriber) deny(subscriber, REPLACED, "replaced");
       endpoint = crypto.randomUUID();
       reserved.set(endpoint, subscription);

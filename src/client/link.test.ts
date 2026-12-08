@@ -50,11 +50,12 @@ test("a pairing that is denied or not decided stops the link", async () => {
 });
 
 test("a stored pairing is used again without a prompt", async () => {
-  await start();
+  const hub = await start();
   // The same tab, loaded again.
   const storage = memoryStorage();
   const first = await client({ storage });
   first.link.disconnect();
+  await expect.poll(() => hub.subscriber).toBeUndefined();
   const second = await client({
     keyStore: first.keyStore,
     storage,

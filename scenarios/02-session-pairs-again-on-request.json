@@ -77,8 +77,7 @@
           "hub.channel.type": "websocket",
           "hub.mode": "subscribe",
           "hub.topic": { "$var": "topic" },
-          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
-          "roy.window": { "$var": "window" }
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
         }
       }
     },

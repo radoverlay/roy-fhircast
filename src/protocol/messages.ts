@@ -43,15 +43,13 @@ export type Configuration = {
 
 /**
  * Sent form-encoded. `hub.events` is the event names joined by commas.
- * The `roy.` fields are this link's own.
+ * `roy.takeover` is this link's own.
  */
 export type SubscribeRequest = {
   "hub.channel.type": "websocket";
   "hub.mode": "subscribe";
   "hub.topic": string;
   "hub.events": string;
-  /** Identifies the window that subscribes, which may replace its own earlier subscription. */
-  "roy.window"?: string;
   /** Replaces whatever subscription the topic has. */
   "roy.takeover"?: "true";
 };

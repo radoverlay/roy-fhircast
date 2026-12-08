@@ -165,8 +165,6 @@ export function openSocket(endpoint: string, origin = ORIGIN) {
 type SubscribeOptions = {
   origin?: string;
   events?: string;
-  /** The `roy.window` of the request. */
-  window?: string;
   /** Replaces whatever subscription the topic has. */
   takeOver?: boolean;
 };
@@ -175,7 +173,7 @@ type SubscribeOptions = {
 export async function subscribe(
   hub: Target,
   session: Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "access_token">,
-  { origin, events = Object.values(EVENTS).join(","), window, takeOver }: SubscribeOptions = {},
+  { origin, events = Object.values(EVENTS).join(","), takeOver }: SubscribeOptions = {},
 ) {
   const response = await request(hub, session["hub.url"], {
     origin,
@@ -185,7 +183,6 @@ export async function subscribe(
       "hub.mode": "subscribe",
       "hub.topic": session["hub.topic"],
       "hub.events": events,
-      ...(window && { "roy.window": window }),
       ...(takeOver && { "roy.takeover": "true" }),
     } satisfies SubscribeRequest,
   });

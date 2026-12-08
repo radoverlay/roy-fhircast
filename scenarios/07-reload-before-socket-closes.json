@@ -1,6 +1,6 @@
 {
   "$schema": "./scenario.schema.json",
-  "title": "The page loads again before the hub has seen its old socket close, and still gets through",
+  "title": "The page loads again before the hub has seen its old socket close, and gets through when it asks once more",
   "consumers": ["hub"],
   "given": ["03-open-one-study"],
   "steps": [
@@ -110,10 +110,41 @@
           "hub.topic": {
             "$var": "topic"
           },
-          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
-          "roy.window": {
-            "$var": "window"
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 409,
+        "json": {
+          "roy.reason": "taken",
+          "hub.reason": {
+            "$like": "The topic already has a subscription."
           }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "socket": "closed"
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "form": {
+          "hub.channel.type": "websocket",
+          "hub.mode": "subscribe",
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
         }
       }
     },
@@ -127,24 +158,6 @@
           }
         }
       }
-    },
-    {
-      "actor": "hub",
-      "frame": {
-        "hub.mode": "denied",
-        "hub.topic": {
-          "$var": "topic"
-        },
-        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
-        "hub.reason": {
-          "$like": "Another subscription replaced this one."
-        },
-        "roy.reason": "replaced"
-      }
-    },
-    {
-      "actor": "hub",
-      "socket": "closed"
     },
     {
       "actor": "subscriber",
