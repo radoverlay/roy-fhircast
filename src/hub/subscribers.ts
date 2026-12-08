@@ -60,7 +60,9 @@ export function createSubscribers(options: Options) {
       subscriber.unanswered.set(id, { name, timer });
       log({ what: "sent", name, id });
       write(subscriber, envelope, () => {
-        if (drop) subscriber.socket.terminate();
+        // Cut only once the hub has read what the subscriber had sent. A socket that is destroyed
+        // with unread data is reset, and a reset can take the event with it.
+        if (drop) setImmediate(() => subscriber.socket.terminate());
       });
     }
   }
