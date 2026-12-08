@@ -12,8 +12,7 @@ One file serves three consumers.
 | `client` | The client in this repo  | The client, driven by the runner       | The stand-in hub          |
 | `page`   | A developer's subscriber | The page, driven by a person or a test | The stand-in hub          |
 
-A hub written in another language should pass the same files with a runner of its own.
-It should take the files from this repository at a pinned commit, and move the pin on purpose.
+A hub written in another language should pass the same files with a runner of its own, taking the files from this repository at a pinned commit.
 This page is meant to be enough to write that runner.
 
 ## Files
@@ -24,7 +23,21 @@ This page is meant to be enough to write that runner.
 | `fixtures.json`        | The synthetic cases and report texts that the scenarios cite.        |
 | `scenario.schema.json` | A JSON Schema for a scenario file, after its fixtures are filled in. |
 
-All case data is synthetic and looks it.
+| Files | Show                                                                                        |
+| ----- | ------------------------------------------------------------------------------------------- |
+| `01`  | A pairing that is approved, denied, or not decided in time.                                 |
+| `02`  | A session, a pairing that the hub forgot, and a hub proof that is wrong.                    |
+| `03`  | Opening a report with one study, with several, and with existing text.                      |
+| `04`  | Drafts: stored, failed, and two in quick succession.                                        |
+| `05`  | Sign, preliminary, addendum and discard, each confirmed and closed.                         |
+| `06`  | Every way a status change ends: refused, unanswered, retried, confirmed late or by a close. |
+| `07`  | A dropped socket, a reload, an expired token and a restart of Roy.                          |
+| `08`  | A close and an update that are refused or only received.                                    |
+| `09`  | What each side ignores, and requests that the hub refuses.                                  |
+| `10`  | A close from the page while Roy has unsent edits.                                           |
+| `11`  | A second window, a takeover, and a takeover while a sign is unanswered.                     |
+
+Each file's `title` says what it shows.
 
 ## A scenario file
 
@@ -37,15 +50,12 @@ All case data is synthetic and looks it.
 }
 ```
 
-- `title` says what the scenario shows.
 - `consumers` lists who the scenario applies to when it runs on its own.
   Left out, it applies to all three.
 - `given` names scenarios whose steps run first, as if they were written before the scenario's own steps.
-  A given scenario brings its own given scenarios, and each scenario runs once, in the order it is first named.
+  A given scenario brings its own given scenarios, and each runs once, in the order it is first named, whatever its own `consumers` says.
 - `steps` are performed in order.
   Variables carry over from the given scenarios.
-
-A given scenario runs whatever its own `consumers` says.
 
 ## Fixtures
 
@@ -101,15 +111,12 @@ The hub's frames must arrive in the order of the steps, with no other frame betw
 The same holds for the subscriber's frames when a subscriber is under test.
 Frames in one direction are not ordered against frames in the other, or against requests, beyond what the protocol itself forces.
 
-A runner that plays the subscriber fails when a frame from the hub is left over that no step has, also at the moment it opens the socket again.
-When the subscriber closes the socket, the hub has seen it close before the next step.
-A runner that plays the subscriber waits for the closing handshake to be sure of that.
+A runner that plays the subscriber fails when a frame from the hub is left over that no step has.
+When the subscriber closes the socket, the runner waits for the closing handshake, so that the hub has seen the close before the next step.
 
 When the hub closes the socket, or the connection is cut, the subscriber learns of it at the step where the socket closes, and not before.
-A connection that is cut without a word is noticed late, so for a while a subscriber acts as if its socket were still open.
-Where the step stands says which a scenario shows.
-What the page does at an earlier step, it does without knowing that the socket is gone, and what it does at a later step, it does knowing.
-The two are different exchanges, as `07-drop-unnoticed-mid-sign` and `07-drop-mid-sign` show for a sign.
+A cut connection is noticed late, so what the page does at an earlier step, it does without knowing that the socket is gone.
+`07-drop-unnoticed-mid-sign` and `07-drop-mid-sign` show the two orders for a sign.
 A runner that drives the client keeps the close from the client until that step.
 A person at a page cannot act before the browser has noticed, so a scenario where the page acts first does not list `page`.
 
@@ -146,8 +153,7 @@ The wire steps stay one sequence, since a topic has one subscription at a time.
 
 ### Roy's actions
 
-These are abstract.
-Each harness maps them to the controls of its own hub and editor.
+Each harness maps these to the controls of its own hub and editor.
 
 | Action                                       | Meaning                                                                                 |
 | -------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -183,6 +189,9 @@ They occur only in scenarios that do not list `hub`, where they make the stand-i
 |               | with 202. `reason` is matched against the reason given.                                     |
 | `unconfirmed` | Nothing came within the hub's time for an answer, or the report closed without the change.  |
 
+A `sees` step takes the next ending of that update that Roy has not seen yet.
+An update can end twice, as when a status change is not confirmed in time and a late 200 confirms it after all.
+
 ## Patterns
 
 Every `json`, `form`, `bearer`, `url`, `frame`, `event` and `reason` is a pattern.
@@ -204,119 +213,56 @@ A pattern is JSON that the actual value is compared with.
 | `{ "$hub": path }`    | The address of the hub under test with this path, as in `http://127.0.0.1:44769/hub`.            | That address.                                            |
 | `{ "$absent": true }` | No value: the field is not there.                                                                | Nothing: the field is left out.                          |
 
-A runner that plays an actor makes that actor's messages from the same patterns, by the third column.
-
 Variables are strings, and a `$new` for a name that is already set replaces its value.
 Within one message every `$new` is taken first, so a `$var` or a `$proof` sees what the same message captures, wherever it stands.
 A message that does not match captures nothing.
 
 A proof is computed as in [proofs](../spec/protocol.md#proofs), from the variables `secret`, `clientNonce` and `hubNonce` and the `Origin` of the subscriber's requests.
-The scenarios capture those three under these names.
 
 ## Timing
 
 No step names a time.
 Where a scenario waits for a timeout of the hub, it says so as a step: `ignore-pairing` waits out the time for a pairing decision, and `sees` with `unconfirmed` waits out the time for an answer.
-A harness makes that wait short without making the hub impatient towards a subscriber that is merely slow.
-The stand-in waits 50 milliseconds for a pairing decision in the scenarios that have `ignore-pairing`.
-At a `sees` step with `unconfirmed` it ends the time for an answer there and then, and the timeout itself keeps its 10 seconds.
-So an answer never comes too late because the machine is slow.
+A harness should make those waits short without making the hub impatient towards a subscriber that is merely slow.
+The runners here give the hub 50 milliseconds for a pairing decision in the scenarios that have `ignore-pairing`.
+At a `sees` step with `unconfirmed` they end the time for an answer by hand, and the timeout itself keeps its 10 seconds.
 
 A client that is refused a subscription pauses before it asks once more, and that pause is not a step either.
 What a scenario has between the two requests, such as the earlier socket closing, has happened when the second request is sent.
-A runner that drives the client holds each subscribe request of the client until the step that has it, so the client's pause can be as short as 10 milliseconds, as it is here.
-A request that is still held after the last step fails the run, as one that the scenario does not have.
-A page that is replayed pauses for as long as its client does.
+The client runner here holds each subscribe request of the client until the step that has it.
 
 A runner waits several seconds for each expected message, and fails the step when none comes.
-That wait is only sat through when a run fails.
-After the last step it waits a short moment, and fails if anything arrived that the scenario does not have.
-That is how a scenario says that a side sends nothing more, as when a subscriber must stop.
-It is the only wait that a passing run sits through, 150 milliseconds here, and a slow machine can only make it miss a late message, never fail a run that is right.
+After the last step it waits a short moment, 150 milliseconds here, and fails if anything arrived that the scenario does not have.
+That is how a scenario says that a side sends nothing more.
 
-A `sees` step takes the next ending of that update that Roy has not seen yet.
-An update can end twice, as when a status change is not confirmed in time and a late 200 confirms it after all.
-
-## Running a hub against the scenarios
-
-Run every scenario that lists `hub`, each against a fresh hub that knows no pairing and has no report open.
-
-- Send each subscriber step as it is written, making the message from its pattern, and skip its intent.
-- Check each hub step against what the hub sent.
-- Map each Roy step to the hub's own controls.
-
-Here this is `src/scenarios/hub.test.ts`, with the stand-in as the hub.
+## Running the scenarios
 
 ```sh
-pnpm exec vitest run src/scenarios/hub.test.ts
+pnpm exec vitest run src/scenarios/hub.test.ts     # the stand-in hub
+pnpm exec vitest run src/scenarios/client.test.ts  # the client
+pnpm run hub --scenario 04-draft-saved             # a page
 ```
 
-## Running the client against the scenarios
+To check a hub, run every scenario that lists `hub`, each against a fresh hub that knows no pairing and has no report open.
+Send each subscriber step as it is written, making the message from its pattern, and skip its intent.
+Check each hub step against what the hub sent, and map each Roy step to the hub's own controls.
 
-`src/scenarios/client.test.ts` runs every scenario that lists `client`.
-It performs each intent with the real client, and Roy's steps with the stand-in hub.
-It reads what the client put on the wire from the hub, and checks it against the subscriber steps.
-The hub steps are checked too.
-
-```sh
-pnpm exec vitest run src/scenarios/client.test.ts
-```
-
-A subscriber may read from the hub at any time.
-So when a subscriber is under test, a `GET` that the scenario does not have at that point is let by.
+The client runner performs each intent with the real client and Roy's steps with the stand-in hub, and checks what the client put on the wire against the subscriber steps.
+A subscriber may read from the hub at any time, so a `GET` that the scenario does not have at that point is let by.
 Every other request, and every frame, must be the next one in the scenario.
 
-## Replaying a scenario against a page
+### Replaying a scenario against a page
 
-The stand-in hub replays a scenario against whatever subscriber connects, such as a page in a browser.
-
-```sh
-pnpm run hub --scenario 04-draft-saved
-```
-
-The stand-in performs Roy's steps, prints what the page should do at each step with an intent, and watches the wire.
-It then prints that the page followed the scenario, or the step and the field where the page diverged.
-It never prints the contents of a message.
-Started with `--scenario`, it then exits with 0 when the page followed the scenario and with 1 when it diverged, and it refuses a name it does not know with 2 before it listens.
+With `--scenario`, the stand-in hub replays a scenario against whatever subscriber connects, such as a page in a browser.
+It performs Roy's steps, prints what the page should do at each step with an intent, and watches the wire.
+It then prints that the page followed the scenario, or the step and the field where the page diverged, and never the contents of a message.
+It exits with 0 when the page followed the scenario and with 1 when it diverged.
 At the prompt, `scenarios` lists the scenarios for a page, and `scenario <name>` replays one without exiting.
 
 A replay first forgets every pairing and restarts Roy, so the page has to connect again.
 The page must open the case that the scenario names, with the facts in `fixtures.json` and nothing stored for the report yet.
-The [example page](../example/README.md#replaying-a-scenario) can be driven through a replay by hand.
 The steps of the given scenarios only set the scene: what does not fit them is passed over, so a page that first tries an old pairing still gets to the start.
 The scenario's own steps are held to strictly, so start the scenarios about pairing and sessions from a page that holds no pairing.
 
 The stand-in waits 120 seconds for the page at each step, which `--patience <seconds>` changes.
-A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
-
-## The scenarios
-
-| Files | Show                                                                                              |
-| ----- | ------------------------------------------------------------------------------------------------- |
-| `01`  | A pairing that is approved, denied, or not decided in time.                                       |
-| `02`  | A session with its subscription, a pairing the hub forgot, and a hub proof that is wrong.         |
-|       | After a forgotten pairing the subscriber pairs again only when its user asks.                     |
-| `03`  | Opening a report with one study, with several, and with existing draft text.                      |
-| `04`  | A draft that is stored, one that fails, and a second draft before the first is answered.          |
-| `05`  | Sign, preliminary, addendum and discard, each confirmed and closed by a close that names it.      |
-| `06`  | A sign that is refused with a reason, one that gets no answer, and one retried under the same id. |
-|       | A sign that a 202 or a `syncerror` does not confirm, and a late 200 that does.                    |
-|       | A close confirms only by naming the status event: one with the status that Roy asked for and no   |
-|       | name does not, one that names another event does not, and one that names it does without a 200.   |
-|       | One status change at a time, and a new sign after a newer draft.                                  |
-|       | A retry that stays allowed when the page opens the same report again.                             |
-|       | Nothing but a retry after a sign that was not confirmed, until it has failed for certain.         |
-|       | Nothing at all after a sign that was confirmed, also when the report is opened again.             |
-|       | A close from the page that waits for the sign it is performing, and then names it.                |
-| `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
-|       | A sign that is performed before the subscriber has noticed the drop.                              |
-|       | A reload of the page, a token that expired, and a restart of Roy.                                 |
-|       | A page that loads again before the hub has seen its old socket close, and is refused once.        |
-|       | A subscriber that connects again before the hub has seen its lost socket close, likewise.         |
-| `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
-|       | An update for a report that the subscriber does not have open.                                    |
-| `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.  |
-| `10`  | A close from the page while Roy has unsent edits.                                                 |
-| `11`  | A second window that is refused twice, a moment apart, while the first holds the subscription.    |
-|       | A takeover, after which the first window is told, stops, and stays away from a free topic.        |
-|       | A takeover while a sign is unanswered, which only a retry to the new subscription resolves.       |
+The [example page](../example/README.md#replaying-a-scenario) can be driven through a replay by hand.
