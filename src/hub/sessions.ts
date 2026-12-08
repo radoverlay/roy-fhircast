@@ -17,7 +17,7 @@ export type PairingPolicy =
   | ((request: PairingRequest) => boolean | Promise<boolean>);
 
 /** What a bearer token stands for. */
-export type Session = { pairingId: string; client: App; user: User; expires: number };
+export type Session = { pairingId: string; client: App; user: User };
 
 type Options = {
   pairings: PairingStore;
@@ -47,7 +47,7 @@ export function createSessions(options: Options) {
   const nonces = createExpiring<{ pairingId: string; clientNonce: string }>(
     options.pendingLifetimeMs,
   );
-  const tokens = new Map<string, Session>();
+  const tokens = createExpiring<Session>(tokenLifetimeSeconds * 1000);
   let wrongHubProof = false;
 
   /** Undefined when nobody decides in time. */
@@ -130,7 +130,6 @@ export function createSessions(options: Options) {
         pairingId,
         client: pairing.client,
         user: { name: user.name, email: user.email },
-        expires: Date.now() + tokenLifetimeSeconds * 1000,
       });
       const answer: SessionConfirmResponse = {
         ...options.describe(),
@@ -143,16 +142,13 @@ export function createSessions(options: Options) {
 
     /** The session of a request's `Authorization` header, when its token is valid. */
     authorize(header: string | undefined): Session | undefined {
-      const session = tokens.get(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
-      return session && session.expires > Date.now() ? session : undefined;
+      return tokens.get(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
     },
 
     /** Forgets one pairing, or all of them, with the tokens issued under it. */
     forget(pairingId?: string) {
       pairings.forget(pairingId);
-      for (const [token, session] of tokens) {
-        if (pairingId === undefined || session.pairingId === pairingId) tokens.delete(token);
-      }
+      tokens.clear((session) => pairingId === undefined || session.pairingId === pairingId);
     },
 
     /** Drops every token and every nonce not yet confirmed. */
