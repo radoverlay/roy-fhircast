@@ -94,6 +94,34 @@ test("closing a report tells Roy, with the stored status and no text", async () 
   expect(observed.events.filter(({ type }) => type === "event")).toEqual([]);
 });
 
+test("a close that follows an open at once waits until the hub has let the report go", async () => {
+  const hub = await start();
+  const { link } = await client();
+  const observed = watch(hub);
+  const opened = link.openReport(CASE);
+  await link.closeReport();
+  // The open was on its way, so the hub had the report, and then the close.
+  const names = observed.events.flatMap((event) =>
+    event.type === "event" ? [event.event.event["hub.event"]] : [],
+  );
+  expect(names).toEqual([EVENTS.open, EVENTS.close]);
+  expect(hub.report).toBeUndefined();
+  expect(link.report).toBeUndefined();
+  await opened;
+});
+
+test("a later open ends the wait of a close that has not reached the hub", async () => {
+  const hub = await start();
+  const connected = await client();
+  const { link } = connected;
+  await openReport(connected, hub);
+  await hub.fail.offline(true);
+  const closed = link.closeReport();
+  void link.openReport(OTHER);
+  await expect(closed).resolves.toBeUndefined();
+  expect(hub.report?.id).toBe("report-1");
+});
+
 test("facts that cannot make a report are rejected before anything is sent", async () => {
   await start();
   const { link, browser } = await client();

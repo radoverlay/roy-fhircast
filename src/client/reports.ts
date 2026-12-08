@@ -63,7 +63,6 @@ type OpenReport = {
   /** The id of the status event that was performed for this report, after which it only closes. */
   changedBy?: string;
   opened: Deferred;
-  closed: Deferred;
 };
 
 /** What the reports need from the connection. */
@@ -137,7 +136,11 @@ export function createReports(connection: Connection) {
   /** The report the page wants open, and the one this link has open at the hub. */
   let wanted: OpenReport | undefined;
   let atHub: OpenReport | undefined;
+  /** The report whose open event is on its way to the hub. */
+  let flying: OpenReport | undefined;
   let reconciling = false;
+  /** The calls of `close` that wait until the hub holds no report of this link. */
+  const closers: (() => void)[] = [];
   /** The opens and closes this link published, by event id, to know its own broadcasts. */
   const published = new Map<string, OpenReport>();
 
@@ -151,11 +154,19 @@ export function createReports(connection: Connection) {
   /** Whether the handler succeeded, for each update handled lately, by event id. */
   const handled = new Map<string, boolean>();
 
+  function endCloses() {
+    for (const resolve of closers.splice(0)) resolve();
+  }
+
+  function closedIfIdle() {
+    if (!atHub && !wanted && !flying) endCloses();
+  }
+
   function setAtHub(report: OpenReport | undefined) {
     if (atHub === report) return;
-    atHub?.closed.resolve();
     atHub = report;
     ownOpen.set(report?.openId);
+    closedIfIdle();
     changed();
   }
 
@@ -176,25 +187,31 @@ export function createReports(connection: Connection) {
       if (opening) report.openId = id;
     };
     const { resources } = report;
-    const status = opening
-      ? await publish(EVENTS.open, openContext(resources), sent)
-      : await publish(
-          EVENTS.close,
-          closeContext(resources, resources.report.status, report.changedBy),
-          sent,
-        );
-    // After a restart of Roy the hub holds nothing, and the next round publishes again.
-    if (topic() !== before) return;
-    if (!opening) {
-      // Any answer ends the claim: a 409 says that the hub has another report open, or none.
-      if (atHub === report) setAtHub(undefined);
-    } else if (isSuccess(status)) {
-      // Unless another subscriber's open has followed this one's broadcast in the meantime.
-      if (report.replaced) report.opened.resolve();
-      else accepted(report);
-    } else {
-      if (wanted === report) wanted = atHub;
-      report.opened.reject(new HubError("the open event", status));
+    flying = opening;
+    try {
+      const status = opening
+        ? await publish(EVENTS.open, openContext(resources), sent)
+        : await publish(
+            EVENTS.close,
+            closeContext(resources, resources.report.status, report.changedBy),
+            sent,
+          );
+      // After a restart of Roy the hub holds nothing, and the next round publishes again.
+      if (topic() !== before) return;
+      if (!opening) {
+        // Any answer ends the claim: a 409 says that the hub has another report open, or none.
+        if (atHub === report) setAtHub(undefined);
+      } else if (isSuccess(status)) {
+        // Unless another subscriber's open has followed this one's broadcast in the meantime.
+        if (report.replaced) report.opened.resolve();
+        else accepted(report);
+      } else {
+        if (wanted === report) wanted = atHub;
+        report.opened.reject(new HubError("the open event", status));
+      }
+    } finally {
+      flying = undefined;
+      closedIfIdle();
     }
   }
 
@@ -248,7 +265,7 @@ export function createReports(connection: Connection) {
     if (atHub || wanted || event.id !== ownOpen.get()) return undefined;
     const resources = caseOf(event.event.context);
     if (!resources) return undefined;
-    const report = { resources, openId: event.id, opened: deferred(), closed: deferred() };
+    const report = { resources, openId: event.id, opened: deferred() };
     remember(published, event.id, report);
     wanted = report;
     // The resent open carries the version of the open, so the current one is asked for.
@@ -353,7 +370,9 @@ export function createReports(connection: Connection) {
         throw new Error("A report id is 1 to 64 letters, digits, hyphens and dots.");
       }
       if (!facts.studies?.length) throw new Error("A report covers at least one study.");
-      const report = { resources: buildCase(facts), opened: deferred(), closed: deferred() };
+      const report = { resources: buildCase(facts), opened: deferred() };
+      // A close that still waits has been overtaken.
+      endCloses();
       replaceWanted(report);
       return report.opened.promise;
     },
@@ -361,9 +380,10 @@ export function createReports(connection: Connection) {
     handlers,
 
     close(): Promise<void> {
-      const closing = atHub;
       replaceWanted(undefined);
-      return closing ? closing.closed.promise : Promise.resolve();
+      // An open on its way reaches the hub first, and the close for it follows.
+      if (!atHub && !flying) return Promise.resolve();
+      return new Promise((resolve) => closers.push(resolve));
     },
 
     /** Handles an event from the hub, and answers it. */

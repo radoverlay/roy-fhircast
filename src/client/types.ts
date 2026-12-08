@@ -156,13 +156,16 @@ export type Link = {
   /**
    * Tells Roy which case is on screen, and replaces any report that was open before.
    * While the link is not connected the case is remembered, and published once it is.
-   * Resolves when the hub has accepted the open, or when a later call replaced this one first.
+   * Resolves when the hub has accepted the open, or when a later `openReport` or `closeReport`
+   * replaced this call first. So while the link is not connected, the promise stays pending.
    * Rejects when the facts are not valid or the hub refuses the open.
    */
   openReport(facts: Case): Promise<void>;
   /**
    * Tells Roy that the case left the screen.
-   * Resolves when the hub no longer holds the report this link opened, at once if it holds none.
+   * Resolves when the hub no longer holds a report of this link: at once if it holds none and no
+   * open is on its way, and otherwise once the close is answered or a later `openReport` has
+   * replaced it. While the link is not connected, that too waits for the connection.
    */
   closeReport(): Promise<void>;
 
