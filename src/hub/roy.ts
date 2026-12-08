@@ -62,6 +62,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     update.result = outcome.result;
     update.reason = outcome.result === "failed" ? outcome.reason : undefined;
     update.resolve?.(outcome);
+    emit({ type: "outcome", outcome });
     if (update !== statusChange) updates.delete(update.event.id);
     else if (topic.report) emitReport();
   }
@@ -191,6 +192,14 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
         }
       }
       emitReport();
+    },
+
+    /** The time for an answer ends now for every pending update. */
+    expire() {
+      for (const update of updates.values()) {
+        if (update.result !== "pending") continue;
+        settle(update, { eventId: update.event.id, result: "unconfirmed" });
+      }
     },
 
     /** Forgets the status change, and settles what is pending as not confirmed. */

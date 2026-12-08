@@ -44,6 +44,8 @@ export type HubEvent =
       subscriber: SubscriberInfo;
     }
   | { type: "unanswered"; eventId: string; eventName: string; subscriber: SubscriberInfo }
+  /** An update from Roy ended. A status change may end again, as when a late 200 confirms it. */
+  | { type: "outcome"; outcome: Outcome }
   /** The open report changed, or closed. */
   | { type: "report"; report: ReportState | undefined };
 

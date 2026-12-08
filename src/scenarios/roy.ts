@@ -16,32 +16,33 @@ export function pairingDesk() {
 
 type Desk = ReturnType<typeof pairingDesk>;
 
+/** Finds whether Roy can publish an update. How it ends is observed. */
+async function publish({ action, refused }: RoyStep, outcome: Promise<Outcome>) {
+  const refusal = outcome.then(
+    () => false,
+    () => true,
+  );
+  // The stand-in refuses at once, while an outcome takes at least a trip to the subscriber.
+  const wasRefused = await Promise.race([
+    refusal,
+    new Promise<boolean>((resolve) => setImmediate(resolve, false)),
+  ]);
+  if (wasRefused !== Boolean(refused)) {
+    throw new Divergence(
+      refused
+        ? `Roy could ${action}, where the scenario has it refused`
+        : `Roy could not ${action}`,
+    );
+  }
+}
+
 /** Maps Roy's steps to the controls of the stand-in hub. */
 export function standInRoy(hub: Hub, desk: Desk, bindings: Bindings, timeoutMs: number) {
+  // One update may end more than once, as when a late answer confirms it after all.
   const outcomes = createQueue<Outcome>();
-
-  /** Follows an update that Roy publishes, or finds that Roy cannot publish it. */
-  async function publish({ action, refused }: RoyStep, outcome: Promise<Outcome>) {
-    const refusal = outcome.then(
-      (ended) => {
-        outcomes.push(ended);
-        return false;
-      },
-      () => true,
-    );
-    // The stand-in refuses at once, while an outcome takes at least a trip to the subscriber.
-    const wasRefused = await Promise.race([
-      refusal,
-      new Promise<boolean>((resolve) => setImmediate(resolve, false)),
-    ]);
-    if (wasRefused !== Boolean(refused)) {
-      throw new Divergence(
-        refused
-          ? `Roy could ${action}, where the scenario has it refused`
-          : `Roy could not ${action}`,
-      );
-    }
-  }
+  const stop = hub.observe((event) => {
+    if (event.type === "outcome") outcomes.push(event.outcome);
+  });
 
   return {
     async act(step) {
@@ -80,7 +81,10 @@ export function standInRoy(hub: Hub, desk: Desk, bindings: Bindings, timeoutMs: 
 
     async sees({ sees, event, reason }) {
       const eventId = make(event, bindings);
-      const outcome = await outcomes.take(timeoutMs, (ended) => ended.eventId === eventId);
+      const mine = (ended: Outcome) => ended.eventId === eventId;
+      // Rather than sit through the time for an answer, the stand-in ends it at this step.
+      if (sees === "unconfirmed" && !outcomes.items.some(mine)) hub.fail.expireAnswers();
+      const outcome = await outcomes.take(timeoutMs, mine);
       if (!outcome) throw new Divergence("Roy did not learn how the update ended");
       if (outcome.result !== sees) {
         throw new Divergence(
@@ -94,13 +98,17 @@ export function standInRoy(hub: Hub, desk: Desk, bindings: Bindings, timeoutMs: 
     },
 
     /** Undoes what a step may have left switched on. */
-    reset: () => hub.fail.wrongHubProof(false),
+    reset() {
+      stop();
+      hub.fail.wrongHubProof(false);
+    },
   } satisfies Roy & { reset(): void };
 }
 
 /**
  * Starts a stand-in hub for one scenario, with Roy's steps mapped to it.
- * A timeout that the scenario sits through is short, and every other one keeps its default.
+ * The time for a pairing decision is short where the scenario sits through it, and every other
+ * timeout keeps its default.
  */
 export async function startStandIn(
   scenario: Scenario,
@@ -108,14 +116,14 @@ export async function startStandIn(
   timeoutMs: number,
   options: HubOptions = {},
 ) {
-  const has = (key: "action" | "sees", value: string) =>
-    scenario.steps.some((step: Record<string, unknown>) => step[key] === value);
+  const ignores = scenario.steps.some(
+    (step) => "action" in step && step.action === "ignore-pairing",
+  );
   const desk = pairingDesk();
   const hub = await startHub({
     port: 0,
     pairing: desk.policy,
-    ...(has("action", "ignore-pairing") && { pairingTimeoutMs: 50 }),
-    ...(has("sees", "unconfirmed") && { answerTimeoutMs: 100 }),
+    ...(ignores && { pairingTimeoutMs: 50 }),
     ...options,
   });
   return { hub, roy: standInRoy(hub, desk, bindings, timeoutMs) };

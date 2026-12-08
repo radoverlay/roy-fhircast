@@ -7,15 +7,20 @@ import { playSubscriber } from "./play.ts";
 import { startStandIn } from "./roy.ts";
 import { run } from "./run.ts";
 
-const WAITS = { timeoutMs: 5000, patienceMs: 5000, quietMs: 25 };
+// Only the wait for "nothing more arrives" is sat through, so the scenarios run side by side.
+const WAITS = { timeoutMs: 10_000, patienceMs: 10_000, quietMs: 150 };
 
-test.each(scenariosFor("hub"))("$name: $title", { timeout: 30_000 }, async (scenario) => {
-  const bindings = { vars: {}, origin: ORIGIN };
-  const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
-  try {
-    const wire = playSubscriber(hub, bindings, WAITS);
-    expect(await run(scenario, { wire, roy })).toBeUndefined();
-  } finally {
-    await hub.close();
-  }
-});
+test.concurrent.each(scenariosFor("hub"))(
+  "$name: $title",
+  { timeout: 60_000 },
+  async (scenario) => {
+    const bindings = { vars: {}, origin: ORIGIN };
+    const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
+    try {
+      const wire = playSubscriber(hub, bindings, WAITS);
+      expect(await run(scenario, { wire, roy })).toBeUndefined();
+    } finally {
+      await hub.close();
+    }
+  },
+);

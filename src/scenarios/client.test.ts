@@ -12,7 +12,8 @@ import { createQueue, Divergence, run } from "./run.ts";
 import type { Intent } from "./types.ts";
 import { watchSubscriber } from "./watch.ts";
 
-const WAITS = { timeoutMs: 5000, patienceMs: 5000, quietMs: 25 };
+// Only the wait for "nothing more arrives" is sat through, so the scenarios run side by side.
+const WAITS = { timeoutMs: 10_000, patienceMs: 10_000, quietMs: 150 };
 const POLL = { interval: 5, timeout: WAITS.timeoutMs };
 const TRYING = new Set(["connecting", "pairing", "reconnecting"]);
 const { cases } = loadScenarios().fixtures;
@@ -67,15 +68,19 @@ function clientPage(hub: Hub) {
   return { perform, disconnect: async () => (await client)?.link.disconnect() };
 }
 
-test.each(scenariosFor("client"))("$name: $title", { timeout: 30_000 }, async (scenario) => {
-  const bindings = { vars: {}, origin: ORIGIN };
-  const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
-  const page = clientPage(hub);
-  try {
-    const wire = watchSubscriber(hub, bindings, WAITS);
-    expect(await run(scenario, { wire, roy, page: page.perform })).toBeUndefined();
-  } finally {
-    await page.disconnect();
-    await hub.close();
-  }
-});
+test.concurrent.each(scenariosFor("client"))(
+  "$name: $title",
+  { timeout: 60_000 },
+  async (scenario) => {
+    const bindings = { vars: {}, origin: ORIGIN };
+    const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
+    const page = clientPage(hub);
+    try {
+      const wire = watchSubscriber(hub, bindings, WAITS);
+      expect(await run(scenario, { wire, roy, page: page.perform })).toBeUndefined();
+    } finally {
+      await page.disconnect();
+      await hub.close();
+    }
+  },
+);

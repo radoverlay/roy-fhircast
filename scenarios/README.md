@@ -185,12 +185,19 @@ The scenarios capture those three under these names.
 
 No step names a time.
 Where a scenario waits for a timeout of the hub, it says so as a step: `ignore-pairing` waits out the time for a pairing decision, and `sees` with `unconfirmed` waits out the time for an answer.
-A harness starts its hub with short timeouts for the scenarios that have such a step, and leaves the timeouts long for all others.
-The stand-in uses 50 and 100 milliseconds.
+A harness makes that wait short without making the hub impatient towards a subscriber that is merely slow.
+The stand-in waits 50 milliseconds for a pairing decision in the scenarios that have `ignore-pairing`.
+At a `sees` step with `unconfirmed` it ends the time for an answer there and then, and the timeout itself keeps its 10 seconds.
+So an answer never comes too late because the machine is slow.
 
-A runner waits a few seconds for each expected message, and fails the step when none comes.
+A runner waits several seconds for each expected message, and fails the step when none comes.
+That wait is only sat through when a run fails.
 After the last step it waits a short moment, and fails if anything arrived that the scenario does not have.
 That is how a scenario says that a side sends nothing more, as when a subscriber must stop.
+It is the only wait that a passing run sits through, 150 milliseconds here, and a slow machine can only make it miss a late message, never fail a run that is right.
+
+A `sees` step takes the next ending of that update that Roy has not seen yet.
+An update can end twice, as when a status change is not confirmed in time and a late 200 confirms it after all.
 
 ## Running a hub against the scenarios
 
@@ -241,7 +248,7 @@ The steps of the given scenarios only set the scene: what does not fit them is p
 The scenario's own steps are held to strictly, so start the scenarios about pairing and sessions from a page that holds no pairing.
 
 The stand-in waits 120 seconds for the page at each step, which `--patience <seconds>` changes.
-A scenario that waits out a timeout of the hub takes that long, 10 seconds for an answer and `--pairing-timeout` for a pairing.
+A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 
 ## The scenarios
 
