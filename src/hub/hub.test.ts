@@ -97,3 +97,21 @@ test("an unknown path is not found, and requests are logged without contents", a
   expect((await request(hub, "/nowhere")).status).toBe(404);
   expect(entries).toEqual([{ what: "request", name: "GET /nowhere", status: 404 }]);
 });
+
+test("the log names the header that a refused request failed on, and not what it held", async () => {
+  const entries: LogEntry[] = [];
+  await start({ log: (entry) => entries.push(entry) });
+  const host = `127.0.0.1:${hub.port}`;
+  await rawStatus({ Origin: ORIGIN, Host: `localhost:${hub.port}` });
+  await rawStatus({ Host: host });
+  await rawStatus({ Origin: "https://other.example.org", Host: host });
+  const refused = { what: "request", name: `GET ${PATHS.configuration}`, status: 403 };
+  expect(entries).toEqual([
+    { what: "refused", name: `the Host header is not ${host}` },
+    refused,
+    { what: "refused", name: "the Origin header is missing" },
+    refused,
+    { what: "refused", name: "the Origin header is not allowed" },
+    refused,
+  ]);
+});

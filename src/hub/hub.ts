@@ -192,11 +192,20 @@ export async function startHub(options: HubOptions = {}) {
     }
   }
 
-  // The Host check stops DNS rebinding, and the Origin check stops other websites.
+  /**
+   * The origin of a request that may go on, or undefined for one that is answered 403.
+   * The Host check stops DNS rebinding, and the Origin check stops other websites.
+   * The log names the header at fault and never what it held, since a bare 403 says little to
+   * a developer who typed `localhost` or forgot to allow an origin.
+   */
   function allowedOrigin({ headers }: IncomingMessage) {
-    return headers.host === `127.0.0.1:${port}` && originAllowed(headers.origin, allowedOrigins)
-      ? headers.origin
-      : undefined;
+    const from = headers.origin;
+    let fault;
+    if (headers.host !== `127.0.0.1:${port}`) fault = `the Host header is not 127.0.0.1:${port}`;
+    else if (from === undefined) fault = "the Origin header is missing";
+    else if (!originAllowed(from, allowedOrigins)) fault = "the Origin header is not allowed";
+    if (fault) log({ what: "refused", name: fault });
+    return fault ? undefined : from;
   }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
