@@ -32,13 +32,16 @@ Know these limits before you start:
 - The stand-in hub, the example and the tests need Node 26 or later, while the client itself runs in the browser.
 - The pairing design has not had an independent security review yet.
 
+A subscriber developer should start with [the example page](#example-page) and [the client guide](docs/client.md).
+[The protocol](spec/protocol.md) is the reference behind them.
+
 What is here, all of it a draft:
 
-- [the protocol](spec/protocol.md), a written specification
+- [an example page](#example-page), a minimal subscriber to read and to try
 - [a browser client](docs/client.md) for subscribers, in TypeScript under `src/client`
 - [a stand-in hub](#stand-in-hub) that plays Roy's side, for developing without Roy Desktop
 - [scenarios](#scenarios) that define the expected exchanges, as JSON files under `scenarios`
-- [an example page](#example-page), a minimal subscriber to read and to try
+- [the protocol](spec/protocol.md), a written specification
 
 ## Browser client
 
@@ -179,6 +182,7 @@ These questions are open, and your view on them is welcome:
 - Drafts: how often should Roy send a draft for the subscriber to store, and what does storing one cost you?
 - Versions: what do you need from the [version handshake](docs/client.md#versions-and-stability), given how long your releases stay in the field?
 - Allowed origins: would a list of exact origins work for you, or does each of your sites have a hostname of its own?
+- Shared machines: does any of your sites run the subscriber on a machine that several users are signed in to at once, such as a remote desktop server?
 
 ## Development
 

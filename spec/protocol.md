@@ -62,10 +62,10 @@ These checks defend against other websites.
 They do not defend against another program on the same machine, which can send any `Origin` it likes, and can listen on the port itself while Roy is not running.
 [What the proofs show](#what-the-proofs-show) says what follows from that.
 
-A machine that several users are signed in to at once, such as a terminal server or a workstation with fast user switching, is unsafe for this link.
-Every session on such a machine shares the loopback address.
-One user's browser reaches another user's hub, and one user's program can take the port and receive what another user's page sends.
-Roy must not run its hub where another user's session can reach its loopback address.
+On a machine that several users are signed in to at once, such as a remote desktop server or a workstation with fast user switching, every session shares the loopback address.
+A hub refuses a connection that comes from another user's session on the machine.
+Such a machine supports one running Roy at a time, since there is one port.
+The stand-in hub does not make this check, since Node has no way to ask who owns a local connection.
 
 A page served from a public address needs the browser's permission to reach loopback.
 [Browser access to loopback](../docs/browser.md) has the rules, which the client follows.

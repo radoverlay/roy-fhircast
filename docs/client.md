@@ -474,7 +474,7 @@ That is expected, so do not show every sync error as an alarm.
 
 This design is the part we are least sure of, and [the README](../README.md#feedback) asks for views on it.
 
-A machine that several people are signed in to at once is unsafe for this link, whatever the number of tabs, as [hub address](../spec/protocol.md#hub-address) explains.
+A machine that several people are signed in to at once supports one running Roy at a time, whatever the number of tabs, as [hub address](../spec/protocol.md#hub-address) explains.
 
 ## Sync errors and the log
 
