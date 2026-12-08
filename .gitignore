@@ -1,4 +1,7 @@
 # Local working files, such as plans and notes
 local/
 
+# The static build of the example page
+dist/
+
 node_modules/

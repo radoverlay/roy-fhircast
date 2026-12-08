@@ -74,8 +74,9 @@ const backend = {
 
 // The link to Roy.
 
+// The address is relative to this script, since the static build puts the page elsewhere.
 const { cases }: { cases: Record<string, { facts: Case }> } = await (
-  await fetch("../scenarios/fixtures.json")
+  await fetch(new URL("../scenarios/fixtures.json", import.meta.url))
 ).json();
 /** The case on screen. The address names it, so that a reload shows the same case again. */
 let onScreen: Case | undefined;

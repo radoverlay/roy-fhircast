@@ -1,0 +1,13 @@
+{
+  // Emits the page's script, and every module that it imports, as JavaScript for the static build.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "..",
+    // The page runs in a browser, so nothing of Node may be needed to compile it.
+    "types": []
+  },
+  "include": [],
+  "files": ["page.ts"]
+}

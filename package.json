@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:example": "node example/build.ts",
     "check": "oxfmt --check && oxlint",
     "example": "node --disable-warning=ExperimentalWarning example/server.ts",
     "format": "oxfmt",
