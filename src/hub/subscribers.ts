@@ -1,13 +1,11 @@
 import type { WebSocket } from "ws";
-import { buildEvent, type SyncError, syncErrorContext } from "../fhir/events.ts";
-import { EVENTS } from "../protocol/constants.ts";
 import type {
   AnswerFrame,
   ConfirmationFrame,
   DenialFrame,
   EventEnvelope,
 } from "../protocol/messages.ts";
-import { isSuccess, knownEvent, parseFrame } from "../protocol/parse.ts";
+import { parseFrame } from "../protocol/parse.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import { createExpiring } from "./expiring.ts";
 import type { HubEvent, SubscriberInfo, WireMessage } from "./types.ts";
@@ -90,21 +88,6 @@ export function createSubscribers(options: Options) {
     const { name } = delivery;
     log({ what: "unanswered", name, id });
     emit({ type: "unanswered", eventId: id, eventName: name, subscriber: subscriber.info });
-    fail(subscriber, { diagnostics: "The subscriber did not answer in time." }, id, name);
-  }
-
-  function syncError(failed: Subscriber, error: SyncError) {
-    const context = syncErrorContext({ ...error, subscriber: failed.info.name });
-    const others = [...subscribers].filter((subscriber) => subscriber !== failed);
-    send(others, buildEvent(topicId(), EVENTS.syncError, context));
-  }
-
-  // The hub tells the other subscribers about a failed open or close, and not about an update.
-  function fail(subscriber: Subscriber, error: SyncError, eventId: string, eventName: string) {
-    const known = knownEvent(eventName);
-    if (known === EVENTS.open || known === EVENTS.close) {
-      syncError(subscriber, { ...error, eventId, eventName });
-    }
   }
 
   function answered(subscriber: Subscriber, { id, status, message: sent }: AnswerFrame) {
@@ -124,18 +107,13 @@ export function createSubscribers(options: Options) {
       subscriber: subscriber.info,
     });
     onAnswer({ id, status, ...(message !== undefined && { message }) });
-    if (!isSuccess(status)) {
-      fail(subscriber, { diagnostics: reasonFor({ id, status, message }) }, id, name);
-    }
   }
 
-  /** False when the subscriber was already gone. */
   function detach(subscriber: Subscriber) {
-    if (!subscribers.delete(subscriber)) return false;
+    if (!subscribers.delete(subscriber)) return;
     for (const { timer } of subscriber.unanswered.values()) clearTimeout(timer);
     log({ what: "disconnect" });
     emit({ type: "disconnect", subscriber: subscriber.info });
-    return true;
   }
 
   return {
@@ -179,9 +157,7 @@ export function createSubscribers(options: Options) {
         if (frame?.kind === "answer") answered(subscriber, frame.frame);
       });
       socket.on("error", () => {});
-      socket.on("close", () => {
-        if (detach(subscriber)) syncError(subscriber, { diagnostics: "The socket was lost." });
-      });
+      socket.on("close", () => detach(subscriber));
     },
 
     broadcast: (envelope: EventEnvelope) => send(subscribers, envelope),

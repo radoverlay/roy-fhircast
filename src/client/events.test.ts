@@ -7,7 +7,7 @@ import {
   syncErrorContext,
   updateContext,
 } from "../fhir/events.ts";
-import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
+import { connect as connectRaw, pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { ContextEntry } from "../protocol/messages.ts";
@@ -32,11 +32,11 @@ test("a syncerror reaches the page, and is answered", async () => {
   link.onSyncError((error) => void errors.push(error));
   const observed = watch(hub);
 
-  // Another subscriber on the topic loses its socket, and the hub tells the rest.
-  const other = await connectRaw(hub, { client: OTHER_CLIENT });
-  await other.close();
+  const session = await startSession(hub, await pair(hub));
+  const context = syncErrorContext({ diagnostics: "The report could not be stored." });
+  await publish(hub, session, buildEvent(hub.topic, EVENTS.syncError, context));
   expect(await observed.next("answer")).toMatchObject({ eventName: EVENTS.syncError, status: 200 });
-  expect(errors).toEqual([{ diagnostics: "The socket was lost.", subscriber: "Other Viewer" }]);
+  expect(errors).toEqual([{ diagnostics: "The report could not be stored." }]);
 });
 
 test("an open or a close from another subscriber is only received", async () => {
