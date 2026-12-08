@@ -94,6 +94,12 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     atHub = report;
   }
 
+  /** The hub has this report open now. */
+  function accepted(report: OpenReport) {
+    setAtHub(report);
+    report.opened.resolve();
+  }
+
   /** Publishes one event that brings the hub closer to what the page wants. */
   async function step() {
     const before = topic();
@@ -111,8 +117,7 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       // Any answer ends the claim: a 409 says that the hub has another report open, or none.
       if (atHub === report) setAtHub(undefined);
     } else if (isSuccess(status)) {
-      setAtHub(report);
-      report.opened.resolve();
+      accepted(report);
     } else {
       if (wanted === report) wanted = atHub;
       report.opened.reject(new HubError("the open event", status));
@@ -219,7 +224,11 @@ export function createReports({ connected, topic, publish, current, log }: Conne
 
     /** After each connection: takes the hub's version of the open report, then catches up. */
     async resume() {
-      if (atHub) await refresh(atHub);
+      try {
+        if (atHub) await refresh(atHub);
+      } catch (error) {
+        log({ what: "recovery failed", name: errorName(error) });
+      }
       await reconcile();
     },
 
@@ -266,6 +275,8 @@ export function createReports({ connected, topic, publish, current, log }: Conne
         case EVENTS.open: {
           const report = published.get(event.id);
           if (report) report.versionId = event.event["context.versionId"];
+          // The broadcast may overtake the hub's answer to the request, and an update may follow.
+          if (report && report === wanted) accepted(report);
           return answer(report ? 200 : 202);
         }
         case EVENTS.close:

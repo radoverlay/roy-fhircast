@@ -288,9 +288,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       app: next.app,
       protocolVersion: next.protocolVersion,
     });
-    reports
-      .resume()
-      .catch((error: unknown) => log({ what: "resume failed", name: errorName(error) }));
+    void reports.resume();
   }
 
   /** Why the hub did not answer, as far as the browser's permission tells. */

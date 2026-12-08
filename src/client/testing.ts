@@ -49,6 +49,8 @@ export function browserWebSocket(origin = ORIGIN) {
       constructor(url: string) {
         super(url, { origin });
         sockets.push(this);
+        // Without a listener, a connection that breaks would throw.
+        this.on("error", () => {});
       }
 
       override send(data: string) {
