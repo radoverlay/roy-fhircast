@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 import { buildCase, type Case } from "../fhir/build.ts";
-import { closeContext, openContext } from "../fhir/events.ts";
-import { watch } from "../hub/testing.ts";
+import { buildEvent, closeContext, openContext } from "../fhir/events.ts";
+import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { HubError } from "./session.ts";
 import { CASE, openReport, useHub } from "./testing.ts";
+import type { Link } from "./types.ts";
 
 const { start, client } = useHub();
 
@@ -165,4 +166,35 @@ test("an expired token is replaced by a new session, and the event is sent again
   // The socket outlives the token.
   expect(statuses().at(-1)).toBe("connected");
   expect(statuses()).not.toContain("reconnecting");
+});
+
+test("the report is let go when another subscriber opens another one, or closes it", async () => {
+  const hub = await start();
+  const reports: Link["report"][] = [];
+  const mine = await client({ onReport: (report) => void reports.push(report) });
+  const other = await connectRaw(hub, { client: { name: "Other Viewer", version: "1.0.0" } });
+  const elsewhere = (name: typeof EVENTS.open | typeof EVENTS.close, reportId: string) => {
+    const resources = buildCase({ ...CASE, report: { id: reportId } });
+    const context =
+      name === EVENTS.open ? openContext(resources) : closeContext(resources, "registered");
+    return publish(hub, other.session, buildEvent(hub.topic, name, context));
+  };
+
+  await openReport(mine, hub);
+  await elsewhere(EVENTS.open, "report-2");
+  await expect.poll(() => mine.link.report).toBeUndefined();
+  // The page closes what it no longer has, and the other subscriber's report stays open.
+  await mine.link.closeReport();
+  expect(hub.report?.id).toBe("report-2");
+
+  await openReport(mine, hub);
+  await elsewhere(EVENTS.close, "report-1");
+  await expect.poll(() => mine.link.report).toBeUndefined();
+  expect(reports.map((report) => report?.id)).toEqual([
+    "report-1",
+    undefined,
+    "report-1",
+    undefined,
+  ]);
+  await other.close();
 });

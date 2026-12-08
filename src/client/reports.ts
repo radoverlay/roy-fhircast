@@ -1,4 +1,4 @@
-import { buildCase, type Case } from "../fhir/build.ts";
+import { buildCase, type Case, type CaseResources } from "../fhir/build.ts";
 import {
   closeContext,
   openContext,
@@ -6,7 +6,8 @@ import {
   parseUpdate,
   type SyncError,
 } from "../fhir/events.ts";
-import type { ReportStatus } from "../fhir/types.ts";
+import { encodeReportText } from "../fhir/text.ts";
+
 import { EVENTS, type EventName } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { ContextEntry, CurrentContext, EventEnvelope } from "../protocol/messages.ts";
@@ -44,11 +45,19 @@ function deferred(): Deferred {
   return { promise, resolve, reject };
 }
 
-/** A report the page opened. Its facts hold the status as the subscriber has it stored. */
+/**
+ * A report the page opened.
+ * Its resources hold the status and the text as the subscriber has them stored.
+ */
 type OpenReport = {
-  facts: Case;
+  resources: CaseResources;
+
   /** The content version, which the hub assigns when it broadcasts the open. */
   versionId?: string;
+  /** The id of the open event that the version was first taken from. */
+  versionOf?: string;
+  /** Another subscriber's event took its place at the hub. */
+  replaced?: true;
   /** The id of the status event that was performed for this report, after which it only closes. */
   changedBy?: string;
   opened: Deferred;
@@ -67,6 +76,9 @@ type Connection = {
   ) => Promise<number>;
   /** Asks the hub for the current context. */
   current: () => Promise<CurrentContext>;
+
+  /** Called when the report this link has open at the hub is another one, or none. */
+  changed: () => void;
   log: (entry: LogEntry) => void;
 };
 
@@ -83,10 +95,11 @@ function remember<V>(map: Map<string, V>, id: string, value: V) {
   if (map.size > REMEMBERED) map.delete(map.keys().next().value ?? id);
 }
 
-const storedStatus = ({ facts }: OpenReport): ReportStatus => facts.report.status ?? "registered";
+const idOf = ({ resources }: OpenReport) => resources.report.id;
 
 /** Follows the report that the page has open, and keeps the hub in step with it. */
-export function createReports({ connected, topic, publish, current, log }: Connection) {
+export function createReports(connection: Connection) {
+  const { connected, topic, publish, current, changed, log } = connection;
   /** The report the page wants open, and the one this link has open at the hub. */
   let wanted: OpenReport | undefined;
   let atHub: OpenReport | undefined;
@@ -103,8 +116,10 @@ export function createReports({ connected, topic, publish, current, log }: Conne
   const handled = new Map<string, boolean>();
 
   function setAtHub(report: OpenReport | undefined) {
-    if (atHub !== report) atHub?.closed.resolve();
+    if (atHub === report) return;
+    atHub?.closed.resolve();
     atHub = report;
+    changed();
   }
 
   /** The hub has this report open now. */
@@ -120,12 +135,12 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     const report = opening ?? atHub;
     if (!report) return;
     const sent = (id: string) => remember(published, id, report);
-    const resources = buildCase(report.facts);
+    const { resources } = report;
     const status = opening
       ? await publish(EVENTS.open, openContext(resources), sent)
       : await publish(
           EVENTS.close,
-          closeContext(resources, storedStatus(report), report.changedBy),
+          closeContext(resources, resources.report.status, report.changedBy),
           sent,
         );
     // After a restart of Roy the hub holds nothing, and the next round publishes again.
@@ -134,7 +149,9 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       // Any answer ends the claim: a 409 says that the hub has another report open, or none.
       if (atHub === report) setAtHub(undefined);
     } else if (isSuccess(status)) {
-      accepted(report);
+      // Unless another subscriber's open has followed this one's broadcast in the meantime.
+      if (report.replaced) report.opened.resolve();
+      else accepted(report);
     } else {
       if (wanted === report) wanted = atHub;
       report.opened.reject(new HubError("the open event", status));
@@ -165,13 +182,22 @@ export function createReports({ connected, topic, publish, current, log }: Conne
   async function refresh(report: OpenReport): Promise<boolean> {
     const context = await current();
     const open = contextEntries(context.context, "report")[0]?.resource;
-    if (open?.id === report.facts.report.id) {
+    if (open?.id === idOf(report)) {
       report.versionId = context["context.versionId"];
       return true;
     }
     if (wanted === report) wanted = undefined;
     if (atHub === report) setAtHub(undefined);
     return false;
+  }
+
+  /** Another subscriber's open or close took the report from the hub, so this link lets go. */
+  function release() {
+    if (!atHub) return;
+    atHub.replaced = true;
+    atHub.opened.resolve();
+    if (wanted === atHub) wanted = undefined;
+    setAtHub(undefined);
   }
 
   async function update(event: EventEnvelope, answer: Answer): Promise<void> {
@@ -185,7 +211,7 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     }
     const report = atHub;
     // Received only: the report is not open here, and another subscriber may have it open.
-    if (report?.facts.report.id !== reportId) return answer(202);
+    if (!report || idOf(report) !== reportId) return answer(202);
     // A draft or a second status change that was on its way must not land on a report whose
     // status change is done, such as a draft over a signed report.
     if (report.changedBy) return answer(409, "The status of the report has already changed.");
@@ -218,14 +244,14 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     // The subscriber has now stored this much, which a later open or close carries.
     // The page may have opened the same report again while the handler ran.
     for (const open of new Set([report, atHub, wanted])) {
-      if (open?.facts.report.id !== reportId) continue;
-      open.facts.report.status = statusForAction(action);
-      if (text !== undefined) open.facts.report.text = text;
+      if (!open || idOf(open) !== reportId) continue;
+      open.resources.report.status = statusForAction(action);
+      if (text !== undefined) open.resources.report.presentedForm = [encodeReportText(text)];
       if (action !== "draft") open.changedBy = event.id;
     }
     answer(200);
     // A status change that succeeded ends with a close that carries the stored status.
-    if (action !== "draft" && wanted?.facts.report.id === reportId) replaceWanted(undefined);
+    if (action !== "draft" && wanted && idOf(wanted) === reportId) replaceWanted(undefined);
   }
 
   /** Lets go of a report that the page replaced before the hub had it. */
@@ -240,8 +266,8 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     get report() {
       return (
         atHub && {
-          id: atHub.facts.report.id,
-          status: storedStatus(atHub),
+          id: idOf(atHub),
+          status: atHub.resources.report.status,
           versionId: atHub.versionId,
         }
       );
@@ -269,11 +295,7 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       if (facts.studies.length === 0) {
         return Promise.reject(new Error("A report covers at least one study."));
       }
-      const report = {
-        facts: { ...facts, report: { ...facts.report } },
-        opened: deferred(),
-        closed: deferred(),
-      };
+      const report = { resources: buildCase(facts), opened: deferred(), closed: deferred() };
       replaceWanted(report);
       return report.opened.promise;
     },
@@ -299,13 +321,29 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       switch (knownEvent(event.event["hub.event"])) {
         case EVENTS.open: {
           const report = published.get(event.id);
-          if (report) report.versionId = event.event["context.versionId"];
+          if (!report) {
+            // Another subscriber's open replaces the report that was open before. When it
+            // opens the same report, both have it, and the next update brings the version.
+            const opened = contextEntries(event.event.context, "report")[0]?.resource;
+            if (atHub && opened?.id !== idOf(atHub)) release();
+            return answer(202);
+          }
+          // An open that the hub resends after a reconnect still carries the version of the
+          // open, which later updates may have replaced, so each open gives its version once.
+          if (report.versionOf !== event.id) {
+            report.versionId = event.event["context.versionId"];
+            report.versionOf = event.id;
+          }
           // The broadcast may overtake the hub's answer to the request, and an update may follow.
-          if (report && report === wanted) accepted(report);
-          return answer(report ? 200 : 202);
+          if (report === wanted) accepted(report);
+          return answer(200);
         }
-        case EVENTS.close:
-          return answer(published.has(event.id) ? 200 : 202);
+        case EVENTS.close: {
+          if (published.has(event.id)) return answer(200);
+          const closed = contextEntries(event.event.context, "report")[0]?.resource;
+          if (atHub && closed?.id === idOf(atHub)) release();
+          return answer(202);
+        }
         case EVENTS.update:
           // One update that fails here must not hold up the ones behind it.
           queue = queue

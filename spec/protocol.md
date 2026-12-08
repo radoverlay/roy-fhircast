@@ -244,6 +244,7 @@ An address accepts one socket, within 60 seconds of the answer that gave it.
 The hub answers 404 to an upgrade on an address it did not give, that was already used, or that is older than that.
 The hub confirms the subscription with the first frame on the socket, then resends the current open event if there is one.
 The resent event is the open as first broadcast, with the same `id` and the `context.versionId` of the open, which later updates may have replaced.
+A subscriber that already holds a version for that open keeps it, and takes the current one from [get current context](#get-current-context).
 The hub sends a subscriber only the events named in its `hub.events`.
 
 ```json
@@ -345,6 +346,10 @@ An open replaces whatever was open before, and the hub assigns it a new `context
 If it names a different report, the hub drops the shared content of the earlier one, and no close is implied or sent.
 If it names the report that is already open, the hub keeps the shared content.
 
+A subscriber that has a report open lets go of it when another subscriber's open names a different report.
+From then on it does not have the report open: it answers 202 to updates, and publishes no close for it.
+When another subscriber opens the same report, both have it open.
+
 ### DiagnosticReport-update
 
 Published by Roy to send report text or a status.
@@ -406,6 +411,8 @@ The report's `id` is that of the open report, and its `status` is the status the
 It needs no `presentedForm`.
 A close that completes a status change names the status event, as [confirming a status change](#confirming-a-status-change) describes.
 After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
+
+A subscriber lets go of its report in the same way when another subscriber's close names it.
 
 A close from the subscriber wins over edits that Roy has not published yet.
 Roy cannot publish an update for the closed report, as for any report that is not open.

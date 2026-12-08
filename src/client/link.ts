@@ -43,6 +43,7 @@ class Replaced extends Error {}
  * Show a "Connect to Roy" button, which calls `link.connect()`, in every state except
  * `connecting`, `pairing`, `connected` and `reconnecting`.
  */
+
 export async function connect(options: ConnectOptions): Promise<Link> {
   const {
     app,
@@ -53,6 +54,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     permission = loopbackPermission,
     log = () => {},
   } = options;
+
   const request = loopbackFetch(options.fetch ?? ((url, init) => fetch(url, init)));
   const target = { request, hub };
   const SocketImpl: new (url: string) => Socket = options.WebSocket ?? WebSocket;
@@ -215,6 +217,8 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     topic: () => session?.topic,
     publish,
     current: currentContext,
+
+    changed: () => options.onReport?.(reports.report),
     log,
   });
 

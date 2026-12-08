@@ -105,6 +105,12 @@ export type ConnectOptions = {
    * `pairing-needed` rather than cause a prompt that the user did not ask for.
    */
   interactive?: boolean;
+  /**
+   * Called when `link.report` becomes another report, or none.
+   * Besides the page's own open and close, this happens when a status change ends with a close,
+   * and when another subscriber opens or closes a report.
+   */
+  onReport?: (report: Link["report"]) => void;
   /** Receives event names, ids and statuses, never message contents. */
   log?: (entry: LogEntry) => void;
 
@@ -116,6 +122,7 @@ export type ConnectOptions = {
   origin?: string;
   /** Defaults to IndexedDB. */
   keyStore?: KeyStore;
+
   fetch?: Fetch;
   WebSocket?: new (url: string) => Socket;
   /** Reads the browser's permission to reach loopback. */
