@@ -22,6 +22,10 @@ export const ANSWER_TIMEOUT_MS = 10_000;
 
 export const CASE_FACT_EXTENSION_URL = "https://radoverlay.com/fhir/StructureDefinition/case-fact";
 
+/** On the report of a close: the id of the status event that the close completes. */
+export const STATUS_EVENT_EXTENSION_URL =
+  "https://radoverlay.com/fhir/StructureDefinition/status-event";
+
 export const REPORT_CODE = { system: "http://loinc.org", code: "19005-8" } as const;
 
 export const REPORT_TEXT_CONTENT_TYPE = "text/plain; charset=utf-8";

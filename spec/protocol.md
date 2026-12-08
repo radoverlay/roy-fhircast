@@ -404,6 +404,7 @@ Published by the subscriber when the case leaves the screen or a status change c
 It has the same context keys as open, each a full resource with the [required fields](#required-fields).
 The report's `id` is that of the open report, and its `status` is the status the subscriber has stored.
 It needs no `presentedForm`.
+A close that completes a status change names the status event, as [confirming a status change](#confirming-a-status-change) describes.
 After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
 
 A close from the subscriber wins over edits that Roy has not published yet.
@@ -612,14 +613,31 @@ The same rules cover sign, preliminary sign, addendum and discard.
 1. Roy publishes an update with the new status and the full report text.
 2. The subscriber answers 200 only after the report is stored and queued for delivery.
    It never answers 202 to a status change, and it answers an error status if the change fails.
-3. The subscriber then publishes `DiagnosticReport-close`, with the report carrying the stored status.
+3. The subscriber then publishes `DiagnosticReport-close`.
+   Its report carries the stored status, and one extension that names the status event the close completes.
 
-| What Roy receives                                    | What Roy shows                                                  |
-| ---------------------------------------------------- | --------------------------------------------------------------- |
-| A 200 to the status event                            | Signed. This is the confirmation.                               |
-| A close carrying the signed status, with no 200 seen | Signed. The answer was lost and the close proves it.            |
-| An error status, or a `syncerror`                    | Sign failed, with the reason. The case stays open.              |
-| Neither within 10 seconds                            | Sign not confirmed. The case stays open and Roy offers a retry. |
+```json
+{
+  "url": "https://radoverlay.com/fhir/StructureDefinition/status-event",
+  "valueString": "5b0f6f0a-91c5-4a55-8a0e-0c6f3f1e2d77"
+}
+```
+
+The `valueString` is the `id` of the status event.
+A close for any other reason, as when the case leaves the screen, carries no such extension.
+
+| What Roy receives                                             | What Roy shows                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| A 200 to the status event                                     | Signed. This is the confirmation.                               |
+| A close that names the status event, with no 200 seen         | Signed. The answer was lost and the close proves it.            |
+| An error status, or a `syncerror`                             | Sign failed, with the reason. The case stays open.              |
+| None of these within 10 seconds                               | Sign not confirmed. The case stays open and Roy offers a retry. |
+| Any other close, or an open of another report, while it waits | Sign not confirmed, and the case is closed. There is no retry.  |
+
+A close proves a status change only when it names that status event.
+The status in the close proves nothing, since the report may have had that status before, as on a second preliminary or an addendum to an amended report.
+A close that names no event, or another one, says that the case closed without the change, whatever status it carries.
+A close that names the status event confirms the change even after it failed or was not confirmed in time.
 
 Roy never takes a 202 as the confirmation of a status change.
 A `syncerror` counts when it names the status event, or names no event at all.

@@ -1,4 +1,9 @@
-import { EVENTS, type EventName, SYNC_ERROR_SYSTEMS } from "../protocol/constants.ts";
+import {
+  EVENTS,
+  type EventName,
+  STATUS_EVENT_EXTENSION_URL,
+  SYNC_ERROR_SYSTEMS,
+} from "../protocol/constants.ts";
 import type { ContextEntry, EventEnvelope, SyncErrorEntry } from "../protocol/messages.ts";
 import { contextEntries, isObject, knownEvent } from "../protocol/parse.ts";
 import { type Action, actionForStatus, statusForAction } from "../protocol/status.ts";
@@ -14,10 +19,33 @@ export function openContext({ report, patient, studies }: CaseResources): Contex
   ];
 }
 
-/** The close carries the status the subscriber has stored, and no text. */
-export function closeContext(resources: CaseResources, status: ReportStatus): ContextEntry[] {
+/**
+ * The close carries the status the subscriber has stored, and no text.
+ * After a status change it names the status event that it completes.
+ */
+export function closeContext(
+  resources: CaseResources,
+  status: ReportStatus,
+  statusEventId?: string,
+): ContextEntry[] {
   const { presentedForm: _, ...report } = resources.report;
-  return openContext({ ...resources, report: { ...report, status } });
+  const extension = [
+    ...(report.extension ?? []),
+    ...(statusEventId ? [{ url: STATUS_EVENT_EXTENSION_URL, valueString: statusEventId }] : []),
+  ];
+  return openContext({
+    ...resources,
+    report: { ...report, status, ...(extension.length && { extension }) },
+  });
+}
+
+/** The id of the status event that the report of a close names, if it names one. */
+export function statusEventOf(report: Record<string, unknown>): string | undefined {
+  const extensions: unknown[] = Array.isArray(report.extension) ? report.extension : [];
+  const named = extensions.find(
+    (extension) => isObject(extension) && extension.url === STATUS_EVENT_EXTENSION_URL,
+  );
+  return isObject(named) && typeof named.valueString === "string" ? named.valueString : undefined;
 }
 
 export type UpdateFacts = {

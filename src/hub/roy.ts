@@ -1,8 +1,8 @@
-import { buildEvent, parseSyncError, updateContext } from "../fhir/events.ts";
+import { buildEvent, parseSyncError, statusEventOf, updateContext } from "../fhir/events.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import type { AnswerFrame, EventEnvelope } from "../protocol/messages.ts";
 import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
-import { type Action, actionForStatus, type StatusAction } from "../protocol/status.ts";
+import type { Action, StatusAction } from "../protocol/status.ts";
 import type { Topic } from "./topic.ts";
 import type { HubEvent, Outcome, ReportState } from "./types.ts";
 
@@ -177,15 +177,18 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
         name === EVENTS.close
           ? contextEntries(envelope.event.context, "report")[0]?.resource
           : undefined;
-      if (closed && statusChange && statusChange.reportId === closed.id) {
-        // A close that carries the new status proves the change, even if the answer was lost.
-        const change = statusChange;
+      const change = statusChange;
+      if (change && change.reportId !== topic.report?.id) {
+        // The report closed, or an open replaced it by another.
+        const eventId = change.event.id;
         setStatusChange();
-        if (typeof closed.status === "string" && actionForStatus(closed.status) === change.action) {
-          settle(change, { eventId: change.event.id, result: "confirmed", by: "close" });
+        if (closed?.id === change.reportId && statusEventOf(closed) === eventId) {
+          // Only a close that names the status event proves the change. The stored status
+          // alone does not, since the report may have had that status before.
+          settle(change, { eventId, result: "confirmed", by: "close" });
+        } else if (change.result === "pending") {
+          settle(change, { eventId, result: "unconfirmed", closed: true });
         }
-      } else if (statusChange && statusChange.reportId !== topic.report?.id) {
-        setStatusChange();
       }
       emitReport();
     },

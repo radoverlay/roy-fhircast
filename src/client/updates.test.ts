@@ -135,7 +135,7 @@ test.each<StatusAction>(["sign", "preliminary", "addendum", "discard"])(
     expect(close.status).toBe(202);
     expect(close.event.event).toMatchObject({
       "hub.event": EVENTS.close,
-      context: closeContext(buildCase(CASE), ACTION_STATUS[action]),
+      context: closeContext(buildCase(CASE), ACTION_STATUS[action], outcome.eventId),
     });
     expect(hub.report).toBeUndefined();
     await expect.poll(() => link.report).toBeUndefined();

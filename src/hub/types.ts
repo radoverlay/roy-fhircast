@@ -10,7 +10,8 @@ export type Outcome = { eventId: string } & (
   | { result: "confirmed"; by: "answer"; status: number }
   | { result: "confirmed"; by: "close" }
   | { result: "failed"; reason: string; status?: number }
-  | { result: "unconfirmed" }
+  /** `closed` when the report closed without the change, so that no retry is possible. */
+  | { result: "unconfirmed"; closed?: true }
 );
 
 export type StatusChange = {

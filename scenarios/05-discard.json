@@ -62,7 +62,13 @@
                 "resource": {
                   "$fixture": "cases.one-study.report",
                   "status": "cancelled",
-                  "presentedForm": { "$absent": true }
+                  "presentedForm": { "$absent": true },
+                  "extension": [
+                    {
+                      "url": "https://radoverlay.com/fhir/StructureDefinition/status-event",
+                      "valueString": { "$var": "statusId" }
+                    }
+                  ]
                 }
               },
               { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
@@ -87,7 +93,13 @@
               "resource": {
                 "$fixture": "cases.one-study.report",
                 "status": "cancelled",
-                "presentedForm": { "$absent": true }
+                "presentedForm": { "$absent": true },
+                "extension": [
+                  {
+                    "url": "https://radoverlay.com/fhir/StructureDefinition/status-event",
+                    "valueString": { "$var": "statusId" }
+                  }
+                ]
               }
             },
             { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },

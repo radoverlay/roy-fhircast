@@ -22,7 +22,8 @@
                 "resource": {
                   "$fixture": "cases.one-study.report",
                   "status": "partial",
-                  "presentedForm": { "$absent": true }
+                  "presentedForm": { "$absent": true },
+                  "extension": { "$absent": true }
                 }
               },
               { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
@@ -47,7 +48,8 @@
               "resource": {
                 "$fixture": "cases.one-study.report",
                 "status": "partial",
-                "presentedForm": { "$absent": true }
+                "presentedForm": { "$absent": true },
+                "extension": { "$absent": true }
               }
             },
             { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },

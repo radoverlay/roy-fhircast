@@ -44,14 +44,17 @@ afterEach(() => hub.close());
 
 const SHORT = { answerTimeoutMs: 100 };
 
-const resources = buildCase({
+const CASE_FACTS = {
   report: { id: "report-1", text: "Vorbefund" },
   patient: { id: "TEST-0001" },
   studies: [{ accession: "ACC-0001" }],
-});
+};
 
-async function close(status: ReportStatus) {
-  const event = buildEvent(hub.topic, EVENTS.close, closeContext(resources, status));
+const resources = buildCase(CASE_FACTS);
+
+async function close(status: ReportStatus, statusEventId?: string) {
+  const context = closeContext(resources, status, statusEventId);
+  const event = buildEvent(hub.topic, EVENTS.close, context);
   expect((await publish(hub, subscriber.session, event)).status).toBe(202);
 }
 
@@ -163,13 +166,60 @@ test("a status change carries the current text, and a discard carries none", asy
   expect(discard).not.toHaveProperty("text");
 });
 
-test("a close that carries the new status confirms it when the answer was lost", async () => {
+test("a close that names the status event confirms it when the answer was lost", async () => {
   await start();
   const outcome = hub.setStatus("addendum", "Nachtrag");
   const event = await subscriber.event();
-  await close("appended");
+  await close("appended", event.id);
   expect(await outcome).toEqual({ eventId: event.id, result: "confirmed", by: "close" });
   expect(hub.report).toBeUndefined();
+});
+
+test("a close that does not name the status event leaves it not confirmed", async () => {
+  await start();
+  // The report already has the status that Roy asks for, as on a second preliminary.
+  const outcome = hub.setStatus("preliminary", "Befund zwei");
+  const event = await subscriber.event();
+  await close("preliminary");
+  expect(await outcome).toEqual({ eventId: event.id, result: "unconfirmed", closed: true });
+  expect(hub.report).toBeUndefined();
+  await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
+
+  // A close that names another event proves nothing either.
+  await publish(
+    hub,
+    subscriber.session,
+    buildEvent(hub.topic, EVENTS.open, openContext(resources)),
+  );
+  subscriber.answer((await subscriber.event()).id);
+  const sign = hub.setStatus("sign");
+  await subscriber.event();
+  await close("final", event.id);
+  expect(await sign).toMatchObject({ result: "unconfirmed", closed: true });
+});
+
+test("a status change that failed is not confirmed by a close that follows", async () => {
+  await start();
+  const observed = watch(hub);
+  const outcome = hub.setStatus("sign");
+  const event = await subscriber.event();
+  subscriber.answer(event.id, 500);
+  expect((await outcome).result).toBe("failed");
+  await close("final");
+  expect(hub.report).toBeUndefined();
+  const results = observed.events.flatMap((seen) =>
+    seen.type === "report" ? [seen.report?.statusChange?.result] : [],
+  );
+  expect(results).not.toContain("confirmed");
+});
+
+test("an open of another report leaves a pending status change not confirmed", async () => {
+  await start();
+  const outcome = hub.setStatus("sign");
+  const event = await subscriber.event();
+  const other = buildCase({ ...CASE_FACTS, report: { id: "report-2" } });
+  await publish(hub, subscriber.session, buildEvent(hub.topic, EVENTS.open, openContext(other)));
+  expect(await outcome).toEqual({ eventId: event.id, result: "unconfirmed", closed: true });
 });
 
 const NOBODY = "No subscriber has the report open.";

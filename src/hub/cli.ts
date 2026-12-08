@@ -83,7 +83,11 @@ const hub = await startHub({
 
 function describe(outcome: Outcome) {
   if (outcome.result === "failed") return `failed, ${outcome.reason}`;
-  if (outcome.result === "unconfirmed") return "not confirmed, retry is offered";
+  if (outcome.result === "unconfirmed") {
+    return outcome.closed
+      ? "not confirmed, and the report closed"
+      : "not confirmed, retry is offered";
+  }
   return outcome.by === "close" ? "confirmed by close" : `confirmed by ${outcome.status}`;
 }
 

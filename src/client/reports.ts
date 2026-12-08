@@ -123,7 +123,11 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     const resources = buildCase(report.facts);
     const status = opening
       ? await publish(EVENTS.open, openContext(resources), sent)
-      : await publish(EVENTS.close, closeContext(resources, storedStatus(report)), sent);
+      : await publish(
+          EVENTS.close,
+          closeContext(resources, storedStatus(report), report.changedBy),
+          sent,
+        );
     // After a restart of Roy the hub holds nothing, and the next round publishes again.
     if (topic() !== before) return;
     if (!opening) {

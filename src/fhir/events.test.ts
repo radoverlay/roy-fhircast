@@ -6,6 +6,7 @@ import { buildCase } from "./build.ts";
 import {
   buildEvent,
   closeContext,
+  statusEventOf,
   openContext,
   parseSyncError,
   parseUpdate,
@@ -46,6 +47,31 @@ test("a close context carries the stored status and no text", () => {
   });
   expect(Object.keys(report?.resource ?? {})).not.toContain("presentedForm");
   expect(rest).toEqual(openContext(resources).slice(1));
+});
+
+test("a close after a status change names the status event, beside any case facts", () => {
+  const [plain] = closeContext(resources, "final");
+  expect(statusEventOf(Object(plain?.resource))).toBeUndefined();
+
+  const facts = [{ label: "Referring physician", value: "Dr. Example" }];
+  const withFacts = buildCase({
+    report: { id: "report-1" },
+    patient: { id: "TEST-0001" },
+    studies: [{ accession: "ACC-0001" }],
+    facts,
+  });
+  const [report] = closeContext(withFacts, "final", "event-1");
+  expect(report?.resource).toMatchObject({
+    extension: [
+      withFacts.report.extension?.[0],
+      {
+        url: "https://radoverlay.com/fhir/StructureDefinition/status-event",
+        valueString: "event-1",
+      },
+    ],
+  });
+  expect(statusEventOf(Object(report?.resource))).toBe("event-1");
+  expect(withFacts.report.extension).toHaveLength(1);
 });
 
 test("an update context matches the spec's shape", () => {
