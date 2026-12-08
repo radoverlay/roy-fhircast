@@ -6,18 +6,10 @@ import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { ACTION_STATUS, type StatusAction } from "../protocol/status.ts";
 import { Refusal } from "./reports.ts";
-import { CASE, openReport, useHub } from "./testing.ts";
+import { CASE, gate, openReport, useHub } from "./testing.ts";
 import type { StatusMeta, UpdateMeta } from "./types.ts";
 
-const { start, client } = useHub();
-
-/** A hub and a client that has a report open. */
-async function opened() {
-  const hub = await start();
-  const connected = await client();
-  await openReport(connected, hub);
-  return { hub, ...connected };
-}
+const { start, client, opened } = useHub();
 
 /** The versions of the latest update, as a handler should receive them. */
 const versions = (hub: Hub, priorVersionId: string | undefined) => ({
@@ -25,15 +17,6 @@ const versions = (hub: Hub, priorVersionId: string | undefined) => ({
   versionId: hub.report?.versionId,
   priorVersionId,
 });
-
-/** A handler step that a test finishes by hand. */
-function gate() {
-  const made = { passed: Promise.resolve(), open() {} };
-  made.passed = new Promise<void>((resolve) => {
-    made.open = resolve;
-  });
-  return made;
-}
 
 test("a draft goes to the handler, and Roy learns that it is stored", async () => {
   const { hub, link } = await opened();

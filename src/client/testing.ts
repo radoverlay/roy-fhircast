@@ -124,7 +124,24 @@ export function useHub() {
     return connected;
   }
 
-  return { start, client };
+  /** A hub, and a client that has `CASE` open as a report. */
+  async function opened(options?: HubOptions) {
+    const started = await start(options);
+    const connected = await client();
+    await openReport(connected, started);
+    return { hub: started, ...connected };
+  }
+
+  return { start, client, opened };
+}
+
+/** A step in a handler that a test finishes by hand. */
+export function gate() {
+  const made = { passed: Promise.resolve(), open() {} };
+  made.passed = new Promise<void>((resolve) => {
+    made.open = resolve;
+  });
+  return made;
 }
 
 /** A synthetic case with one study. */

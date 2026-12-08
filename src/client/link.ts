@@ -4,11 +4,12 @@ import type {
   AnswerFrame,
   Configuration,
   ContextEntry,
+  CurrentContext,
   EventEnvelope,
   SubscribeRequest,
   SubscribeResponse,
 } from "../protocol/messages.ts";
-import { parseFrame } from "../protocol/parse.ts";
+import { parseCurrentContext, parseFrame } from "../protocol/parse.ts";
 import { indexedDbKeyStore, type StoredPairing } from "./keys.ts";
 import { loopbackFetch, loopbackPermission, Unreachable } from "./loopback.ts";
 import { createReports } from "./reports.ts";
@@ -186,10 +187,19 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     return response.status;
   }
 
+  async function currentContext(): Promise<CurrentContext> {
+    const response = await authorized(({ url, topic, token }) =>
+      request(`${url}/${topic}`, { headers: { Authorization: `Bearer ${token}` } }),
+    );
+    if (!response.ok) throw new HubError("the current context request", response.status);
+    return parseCurrentContext(await response.json()) ?? { "context.type": "", context: [] };
+  }
+
   const reports = createReports({
     connected: () => state.status === "connected",
     topic: () => session?.topic,
     publish,
+    current: currentContext,
     log,
   });
 
@@ -275,7 +285,11 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       app: next.app,
       protocolVersion: next.protocolVersion,
     });
-    void reports.reconcile();
+    reports
+      .resume()
+      .catch((error: unknown) =>
+        log({ what: "resume failed", name: error instanceof Error ? error.name : undefined }),
+      );
   }
 
   /** Why the hub did not answer, as far as the browser's permission tells. */

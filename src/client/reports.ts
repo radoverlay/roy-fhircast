@@ -3,8 +3,8 @@ import { closeContext, openContext, parseUpdate } from "../fhir/events.ts";
 import type { ReportStatus } from "../fhir/types.ts";
 import { EVENTS, type EventName } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
-import type { ContextEntry, EventEnvelope } from "../protocol/messages.ts";
-import { isSuccess, knownEvent } from "../protocol/parse.ts";
+import type { ContextEntry, CurrentContext, EventEnvelope } from "../protocol/messages.ts";
+import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
 import { statusForAction } from "../protocol/status.ts";
 import { HubError } from "./session.ts";
 import type { ReportStatusHandler, ReportTextHandler } from "./types.ts";
@@ -46,6 +46,8 @@ type Connection = {
     context: ContextEntry[],
     sent: (id: string) => void,
   ) => Promise<number>;
+  /** Asks the hub for the current context. */
+  current: () => Promise<CurrentContext>;
   log: (entry: LogEntry) => void;
 };
 
@@ -65,7 +67,7 @@ function remember<V>(map: Map<string, V>, id: string, value: V) {
 const storedStatus = ({ facts }: OpenReport): ReportStatus => facts.report.status ?? "registered";
 
 /** Follows the report that the page has open, and keeps the hub in step with it. */
-export function createReports({ connected, topic, publish, log }: Connection) {
+export function createReports({ connected, topic, publish, current, log }: Connection) {
   /** The report the page wants open, and the one this link has open at the hub. */
   let wanted: OpenReport | undefined;
   let atHub: OpenReport | undefined;
@@ -126,6 +128,23 @@ export function createReports({ connected, topic, publish, log }: Connection) {
     await reconcile();
   }
 
+  /**
+   * Takes the version of a report from the hub's current context.
+   * False when the hub has another report open, or none: this link then lets go of its own,
+   * rather than take the context back from whoever changed it.
+   */
+  async function refresh(report: OpenReport): Promise<boolean> {
+    const context = await current();
+    const open = contextEntries(context.context, "report")[0]?.resource;
+    if (open?.id === report.facts.report.id) {
+      report.versionId = context["context.versionId"];
+      return true;
+    }
+    if (wanted === report) wanted = undefined;
+    if (atHub === report) setAtHub(undefined);
+    return false;
+  }
+
   async function update(event: EventEnvelope, answer: Answer): Promise<void> {
     const parsed = parseUpdate(event);
     if (!parsed) return answer(400, "The update could not be read.");
@@ -136,8 +155,11 @@ export function createReports({ connected, topic, publish, log }: Connection) {
       return void reconcile();
     }
     const report = atHub;
-    if (report?.facts.report.id !== reportId) return answer(409, "The report is not open here.");
-    report.versionId = versionId;
+    const elsewhere = "The report is not open here.";
+    if (report?.facts.report.id !== reportId) return answer(409, elsewhere);
+    // A retry repeats its versions too, so they are compared on the first delivery only.
+    if (priorVersionId === report.versionId || handled.has(event.id)) report.versionId = versionId;
+    else if (!(await refresh(report))) return answer(409, elsewhere);
 
     const meta = { eventId: event.id, reportId, versionId, priorVersionId };
     let run;
@@ -188,7 +210,11 @@ export function createReports({ connected, topic, publish, log }: Connection) {
       );
     },
 
-    reconcile,
+    /** After each connection: takes the hub's version of the open report, then catches up. */
+    async resume() {
+      if (atHub) await refresh(atHub);
+      await reconcile();
+    },
 
     /** Roy restarted: the hub holds no report, so an open one is published again. */
     restarted: () => setAtHub(undefined),
