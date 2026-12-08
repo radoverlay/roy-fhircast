@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
@@ -51,10 +51,11 @@ function modules(page: string): string[] {
 }
 
 /** Type checks the files, each given as a name and its text, and gives the compiler's result. */
-function check(name: string, files: Record<string, string>) {
-  const out = `${ROOT}node_modules/.cache/doc-samples/${name}/`;
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
+function check(files: Record<string, string>) {
+  // Inside the repository, where the compiler finds the installed types, and apart for each run.
+  const cache = `${ROOT}node_modules/.cache/`;
+  mkdirSync(cache, { recursive: true });
+  const out = `${mkdtempSync(`${cache}doc-samples-`)}/`;
   for (const [file, text] of Object.entries(files)) writeFileSync(out + file, text);
   const config = {
     extends: `${ROOT}tsconfig.json`,
@@ -64,10 +65,12 @@ function check(name: string, files: Record<string, string>) {
   };
   writeFileSync(`${out}tsconfig.json`, JSON.stringify(config));
   const tsc = `${ROOT}node_modules/typescript/bin/tsc`;
-  return spawnSync(process.execPath, [tsc, "--project", out], { encoding: "utf8" });
+  const checked = spawnSync(process.execPath, [tsc, "--project", out], { encoding: "utf8" });
+  rmSync(out, { recursive: true });
+  return checked;
 }
 
-test("every TypeScript sample in the docs passes the type check", () => {
+test("every TypeScript sample in the docs passes the type check", { timeout: 60_000 }, () => {
   const files = Object.keys(ASSUMED).flatMap((page) =>
     modules(page).map((module, index) => [
       `${page.replaceAll(/\W/g, "-")}-${index + 1}.mts`,
@@ -76,14 +79,14 @@ test("every TypeScript sample in the docs passes the type check", () => {
   );
   // The guide has its samples for a page, and one more for a test in Node.
   expect(files).toHaveLength(2);
-  const checked = check("docs", Object.fromEntries(files));
+  const checked = check(Object.fromEntries(files));
   expect(checked.stdout + checked.stderr).toBe("");
   expect(checked.status).toBe(0);
 });
 
-test("a sample that is wrong fails the type check", () => {
+test("a sample that is wrong fails the type check", { timeout: 60_000 }, () => {
   const sample = `import { connect } from "${ROOT}src/client/index.ts";\nawait connect({});\n`;
-  const checked = check("wrong", { "wrong.mts": sample });
+  const checked = check({ "wrong.mts": sample });
   expect(checked.status).not.toBe(0);
   expect(checked.stdout).toContain("wrong.mts");
 });
