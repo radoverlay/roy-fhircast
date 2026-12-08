@@ -51,6 +51,7 @@ There is no TLS, since the hub is reachable only on loopback.
 
 On every request the hub checks that the `Host` header is `127.0.0.1:44769`, which stops DNS rebinding, and that `Origin` is on its list of allowed origins.
 RadOverlay manages that list.
+It answers 403 to a request that fails either check or has no `Origin`, and this covers the WebSocket upgrade too.
 The hub answers CORS preflights with the exact origin, the allowed methods, and the headers `authorization, content-type`.
 
 These checks defend against other websites.
@@ -74,7 +75,7 @@ Once per browser and origin.
 
 1. The subscriber sends `POST /pair` with `{ client: { name, version }, protocolVersions: [0] }`.
 2. Roy shows a prompt naming the website. The request stays open until the user decides.
-3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding. If denied it answers 403, and with no decision in time, 408.
+3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding. If denied it answers 403, and with no decision in time, 408. It answers 400 to a request it cannot read, or one whose `protocolVersions` holds no version it supports.
 4. The client imports the decoded bytes as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
 
 A script injected into the page could use the key but could not copy it out.
@@ -91,7 +92,11 @@ On every page load.
    The hub answers `{ "hub.url", "hub.topic", access_token, expires_in, protocolVersion, user, app }`.
 4. The hub answers 401 to an unknown `pairingId` or a `clientProof` that does not verify, and the subscriber pairs again.
 
+A pairing belongs to the origin that made it.
+To any other origin its `pairingId` is unknown.
+
 A `hubNonce` works once, and the hub answers 401 to one it did not issue or has already confirmed.
+A confirm that fails spends the nonce too.
 The client then starts the session again from step 1.
 
 The subscriber then uses `access_token` as the bearer token on subscribe, publish and get-context.
@@ -197,7 +202,10 @@ The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessa
 
 The subscriber opens that address as given.
 The address is the credential, so the socket carries no token.
+An address accepts one socket, and the hub answers 404 to an upgrade on an address it did not give or that was already used.
 The hub confirms the subscription with the first frame on the socket, then resends the current open event if there is one.
+The resent event is the open as first broadcast, with the same `id` and the `context.versionId` of the open, which later updates may have replaced.
+The hub sends a subscriber only the events named in its `hub.events`.
 
 ```json
 {
@@ -252,7 +260,9 @@ The hub answers 202 when it accepts the event, then broadcasts it to all subscri
 A publisher treats any 2xx as accepted.
 A subscriber answers the broadcast of its own event with 200.
 The hub answers 400 to an event that lacks a required context key, and 409 to a close or an update that names a report other than the open one.
+An update whose `updates` Bundle lacks the report also answers 400.
 It broadcasts nothing for an event it rejects.
+The hub answers 202 to an event whose name it does not know, and does not broadcast it.
 
 ### DiagnosticReport-open
 
@@ -364,7 +374,7 @@ A publisher sends the version it holds as `context.versionId` in the `event` obj
 
 The `context` is abbreviated here.
 The hub broadcasts the update with a new `context.versionId` and the earlier one as `context.priorVersionId`, as in the example under [DiagnosticReport-update](#diagnosticreport-update).
-The hub answers 409 to an update whose `context.versionId` is not the current version, and broadcasts nothing.
+The hub answers 409 to an update whose `context.versionId` is missing or is not the current version, and broadcasts nothing.
 FHIRcast asks only for a 4xx here.
 
 ### Get current context
@@ -393,7 +403,7 @@ FHIRcast asks only for a 4xx here.
 
 `report`, `patient` and `study` are the resources from the open event, unchanged.
 The `content` Bundle holds the report as of the latest update, with its status and text, and its entries have no `request`.
-It has no entries until the first update.
+Until the first update it has no entries, and `entry` is left out, since FHIR does not allow an empty array.
 
 With no report open, the hub answers 200 with an empty context and no `context.versionId`.
 
@@ -559,7 +569,12 @@ The same rules cover sign, preliminary sign, addendum and discard.
 | An error status, or a `syncerror`                    | Sign failed, with the reason. The case stays open.              |
 | Neither within 10 seconds                            | Sign not confirmed. The case stays open and Roy offers a retry. |
 
+Roy does not take a 202 as the confirmation of a status change, and keeps waiting for a 200 or the close.
+A `syncerror` counts when it names the status event, or names no event at all.
+A 200 that arrives after the 10 seconds still confirms.
+
 A retry reuses the same event `id`.
+It is the same event again, with the same `context.versionId` and `context.priorVersionId`, so the subscriber checks for a repeated `id` before it compares versions.
 The subscriber's backend must treat a repeated `id` as a duplicate, so that a retried sign cannot create two final reports.
 
 ## Token expiry and reconnect
@@ -579,6 +594,7 @@ When the hub answers 401 to a request that carries the token, the client starts 
 
 A new session returns the same `hub.topic` for as long as the Roy session lasts.
 A different `hub.topic` means Roy restarted and the hub holds no context.
+Tokens from before the restart no longer work.
 If the subscriber still has a report open, the client then publishes its `DiagnosticReport-open` again.
 
 An event the subscriber was handling when the socket dropped is unanswered.
