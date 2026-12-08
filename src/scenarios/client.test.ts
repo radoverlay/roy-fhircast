@@ -3,7 +3,7 @@
 
 import { expect, test } from "vitest";
 import { Failure, Refusal } from "../client/reports.ts";
-import { memoryKeyStore } from "../client/keys.ts";
+import { type KeyStore, memoryKeyStore } from "../client/keys.ts";
 import { memoryStorage } from "../client/node.ts";
 import { connectClient, type TestClient } from "../client/testing.ts";
 import type { Hub } from "../hub/hub.ts";
@@ -20,17 +20,17 @@ const POLL = { interval: 5, timeout: WAITS.timeoutMs };
 const TRYING = new Set(["connecting", "pairing", "reconnecting"]);
 const { cases } = loadScenarios().fixtures;
 
-/** A page that does with the client what each step intends. */
-function clientPage(hub: Hub) {
+/** A window with a page that does with the client what each step intends. */
+function clientWindow(hub: Hub, keyStore: KeyStore) {
   /** The handler calls that wait for a step to say how they end. */
   const calls = createQueue<{ resolve: () => void; reject: (error: Error) => void }>();
   const handle = () => new Promise<void>((resolve, reject) => calls.push({ resolve, reject }));
   let client: Promise<TestClient> | undefined;
   /** What a reload of the page keeps. */
-  const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
+  const kept = { keyStore, storage: memoryStorage() };
 
-  function load() {
-    client = connectClient(hub, kept).then((connected) => {
+  function load(takeOver?: boolean) {
+    client = connectClient(hub, { ...kept, takeOver }).then((connected) => {
       connected.link.onReportText(handle);
       connected.link.onReportStatus(handle);
       return connected;
@@ -59,10 +59,10 @@ function clientPage(hub: Hub) {
         // button that the page shows once the link has stopped trying.
         const waiting = await link();
         await expect.poll(() => TRYING.has(waiting.state.status), POLL).toBe(false);
-        void waiting.connect();
+        void waiting.connect({ takeOver: intent.takeOver });
         return;
       }
-      load();
+      load(intent.takeOver);
     } else if (intent.do === "reload") {
       // The page goes away without a close, and comes back with nothing but its storage, once
       // the hub has seen its socket go.
@@ -89,12 +89,15 @@ test.concurrent.each(scenariosFor("client"))(
   async (scenario) => {
     const bindings = { vars: {}, origin: ORIGIN, hub: "" };
     const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
-    const page = clientPage(hub);
+    // The windows of one browser share its key store, and each has a storage of its own.
+    const keyStore = memoryKeyStore();
+    const windows = { first: clientWindow(hub, keyStore), second: clientWindow(hub, keyStore) };
     try {
       const wire = watchSubscriber(hub, bindings, WAITS);
-      expect(await run(scenario, { wire, roy, page: page.perform })).toBeUndefined();
+      const page = (intent: Intent) => windows[intent.window ?? "first"].perform(intent);
+      expect(await run(scenario, { wire, roy, page })).toBeUndefined();
     } finally {
-      await page.disconnect();
+      await Promise.all(Object.values(windows).map((window) => window.disconnect()));
       await hub.close();
     }
   },

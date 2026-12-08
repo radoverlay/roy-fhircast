@@ -7,11 +7,13 @@ import type { Pattern } from "./match.ts";
 /** What a scenario can check: a hub, the client, or a developer's page. */
 export type Consumer = "hub" | "client" | "page";
 
-/** What the page does at a step. */
-export type Intent =
-  | { do: "connect" | "close" | "succeed" | "stall" | "reload" }
+/** What the page does at a step, in its first window unless `window` says otherwise. */
+export type Intent = { window?: "second" } & (
+  | { do: "connect"; takeOver?: true }
+  | { do: "close" | "succeed" | "stall" | "reload" }
   | { do: "open"; case: string }
-  | { do: "fail" | "refuse"; message: string };
+  | { do: "fail" | "refuse"; message: string }
+);
 
 export type RequestSpec = {
   method: "GET" | "POST";

@@ -115,6 +115,7 @@ A runner that drives a page performs the intent, and then expects the rest of th
 | ------------------------------------- | --------------------------------------------------------------------------------------- |
 | `{ "do": "connect" }`                 | Connects to Roy, as from a click. It pairs, starts a session and subscribes on its own. |
 |                                       | A page that connected before asks again, as its "Connect to Roy" button does.           |
+|                                       | With `"takeOver": true` it takes the link over from another window.                     |
 | `{ "do": "open", "case": name }`      | Opens the case `cases.<name>.facts` of the fixtures as a report.                        |
 | `{ "do": "close" }`                   | Closes the report.                                                                      |
 | `{ "do": "succeed" }`                 | Performs the update that Roy sent, a draft or a status change, with success.            |
@@ -127,6 +128,10 @@ A runner that drives a page performs the intent, and then expects the rest of th
 The page begins to handle an update when it arrives, and ends it at the step with the intent.
 That is how a scenario says that a second draft arrives while the first is still being stored.
 Steps without an intent follow from an earlier intent or from the protocol, as a reconnect does.
+
+Any intent may carry `"window": "second"`.
+The page then does it in a second window of the same browser, which shares the pairing of the first and has its own tab storage.
+The wire steps stay one sequence, since a topic has one subscription at a time.
 
 ### Roy's actions
 
@@ -288,7 +293,11 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 |       | A close from the page that waits for the sign it is performing, and then names it.                |
 | `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
 |       | A reload of the page, a token that expired, and a restart of Roy.                                 |
+|       | A page that loads again before the hub has seen its old socket close.                             |
 | `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
 |       | An update for a report that the subscriber does not have open.                                    |
 | `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.  |
 | `10`  | A close from the page while Roy has unsent edits.                                                 |
+| `11`  | A second window that is refused while the first holds the subscription.                           |
+|       | A takeover, after which the first window is told, stops, and stays away from a free topic.        |
+|       | A takeover while a sign is unanswered, which only a retry to the new subscription resolves.       |

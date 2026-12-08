@@ -24,27 +24,52 @@
   "$defs": {
     "pattern": { "description": "Any JSON, in which an object with a $ key is a matcher." },
     "intent": {
-      "description": "What the page does at this step.",
+      "description": "What the page does at this step, in its first window unless `window` says otherwise.",
       "oneOf": [
         {
           "type": "object",
           "required": ["do"],
           "additionalProperties": false,
-          "properties": { "do": { "enum": ["connect", "close", "succeed", "stall", "reload"] } }
+          "properties": {
+            "do": { "const": "connect" },
+            "takeOver": { "const": true },
+            "window": { "$ref": "#/$defs/window" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["do"],
+          "additionalProperties": false,
+          "properties": {
+            "do": { "enum": ["close", "succeed", "stall", "reload"] },
+            "window": { "$ref": "#/$defs/window" }
+          }
         },
         {
           "type": "object",
           "required": ["do", "case"],
           "additionalProperties": false,
-          "properties": { "do": { "const": "open" }, "case": { "type": "string" } }
+          "properties": {
+            "do": { "const": "open" },
+            "case": { "type": "string" },
+            "window": { "$ref": "#/$defs/window" }
+          }
         },
         {
           "type": "object",
           "required": ["do", "message"],
           "additionalProperties": false,
-          "properties": { "do": { "enum": ["fail", "refuse"] }, "message": { "type": "string" } }
+          "properties": {
+            "do": { "enum": ["fail", "refuse"] },
+            "message": { "type": "string" },
+            "window": { "$ref": "#/$defs/window" }
+          }
         }
       ]
+    },
+    "window": {
+      "description": "A second window of the same browser, which shares the pairing of the first.",
+      "const": "second"
     },
     "step": {
       "oneOf": [

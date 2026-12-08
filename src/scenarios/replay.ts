@@ -7,10 +7,16 @@ import { watchSubscriber } from "./watch.ts";
 
 /** What a step asks of the person at the page. */
 function asked(intent: Intent) {
+  const where = intent.window ? ", in a second window" : "";
+  return `${action(intent)}${where}`;
+}
+
+function action(intent: Intent) {
   if (intent.do === "open") return `open the case ${intent.case} of scenarios/fixtures.json`;
   if (intent.do === "fail" || intent.do === "refuse") {
     return `${intent.do} what Roy sent, with the message "${intent.message}"`;
   }
+  if (intent.do === "connect" && intent.takeOver) return "connect to Roy and take the link over";
   return {
     connect: "connect to Roy",
     close: "close the report",

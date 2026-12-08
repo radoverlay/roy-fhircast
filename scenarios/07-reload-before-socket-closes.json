@@ -1,0 +1,220 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The page loads again before the hub has seen its old socket close, and still gets through",
+  "consumers": ["hub"],
+  "given": ["03-open-one-study"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": {
+          "pairingId": {
+            "$var": "pairingId"
+          },
+          "clientNonce": {
+            "$new": "clientNonce"
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hubNonce": {
+            "$new": "hubNonce"
+          },
+          "hubProof": {
+            "$proof": "hub"
+          }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session/confirm",
+        "json": {
+          "pairingId": {
+            "$var": "pairingId"
+          },
+          "hubNonce": {
+            "$var": "hubNonce"
+          },
+          "clientProof": {
+            "$proof": "client"
+          },
+          "user": {
+            "name": {
+              "$like": "Kim Example"
+            },
+            "email": {
+              "$like": "kim@example.org"
+            }
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hub.url": {
+            "$hub": "/hub"
+          },
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "access_token": {
+            "$new": "token"
+          },
+          "expires_in": {
+            "$like": 3600
+          },
+          "protocolVersion": 0,
+          "user": {
+            "name": {
+              "$like": "Robin Example"
+            },
+            "email": {
+              "$like": "robin@example.org"
+            }
+          },
+          "app": {
+            "name": {
+              "$like": "Roy Desktop"
+            },
+            "version": {
+              "$like": "1.0.0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "form": {
+          "hub.channel.type": "websocket",
+          "hub.mode": "subscribe",
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+          "roy.window": {
+            "$var": "window"
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 202,
+        "json": {
+          "hub.channel.endpoint": {
+            "$new": "endpoint"
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "hub.mode": "denied",
+        "hub.topic": {
+          "$var": "topic"
+        },
+        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+        "hub.reason": {
+          "$like": "Another subscription replaced this one."
+        },
+        "roy.reason": "replaced"
+      }
+    },
+    {
+      "actor": "hub",
+      "socket": "closed"
+    },
+    {
+      "actor": "subscriber",
+      "socket": "open",
+      "url": {
+        "$var": "endpoint"
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "hub.mode": "subscribe",
+        "hub.topic": {
+          "$var": "topic"
+        },
+        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+        "hub.lease_seconds": {
+          "$like": 86400
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "openId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-open",
+          "context.versionId": {
+            "$var": "openVersion"
+          },
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "registered"
+              }
+            },
+            {
+              "key": "patient",
+              "resource": {
+                "$fixture": "cases.one-study.patient"
+              }
+            },
+            {
+              "key": "study",
+              "resource": {
+                "$fixture": "cases.one-study.studies.0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "openId"
+        },
+        "status": 200
+      }
+    }
+  ]
+}
