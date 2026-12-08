@@ -1,0 +1,4 @@
+# Local working files, such as plans and notes
+local/
+
+node_modules/
