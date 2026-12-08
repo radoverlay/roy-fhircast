@@ -109,6 +109,7 @@ When the hub closes the socket, or the connection is cut, the subscriber learns 
 A connection that is cut without a word is noticed late, so for a while a subscriber acts as if its socket were still open.
 Where the step stands says which a scenario shows.
 What the page does at an earlier step, it does without knowing that the socket is gone, and what it does at a later step, it does knowing.
+The two are different exchanges, as `07-drop-unnoticed-mid-sign` and `07-drop-mid-sign` show for a sign.
 A runner that drives the client keeps the close from the client until that step.
 A person at a page cannot act before the browser has noticed, so a scenario where the page acts first does not list `page`.
 
@@ -299,6 +300,7 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 |       | Nothing at all after a sign that was confirmed, also when the report is opened again.             |
 |       | A close from the page that waits for the sign it is performing, and then names it.                |
 | `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
+|       | A sign that is performed before the subscriber has noticed the drop.                              |
 |       | A reload of the page, a token that expired, and a restart of Roy.                                 |
 |       | A page that loads again before the hub has seen its old socket close.                             |
 | `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
