@@ -259,7 +259,7 @@ The subscriber sends a JSON `POST` to `hub.url` with the same `{ timestamp, id, 
 The publisher makes the `id`, which must be unique, and the hub broadcasts the event under the same `id`.
 The hub answers 202 when it accepts the event, then broadcasts it to all subscribers, including the sender.
 A publisher treats any 2xx as accepted.
-A subscriber answers the broadcast of its own event with 200.
+A subscriber answers the broadcast of its own event with 200, and an open or a close from another subscriber with 202.
 The hub answers 400 to an event that lacks a required context key, and 409 to a close or an update that names a report other than the open one.
 An update whose `updates` Bundle lacks the report also answers 400.
 It broadcasts nothing for an event it rejects.
@@ -344,6 +344,9 @@ The subscriber must accept a draft at any time while the report is open.
 It answers 200 to a draft once the text is stored, or 202 if it only received it.
 How often Roy sends one is Roy's choice and not part of this protocol.
 
+The subscriber handles updates one at a time, in the order they arrive.
+It answers 409 to an update for a report it does not have open, and 400 to one it cannot read.
+
 ### DiagnosticReport-close
 
 Published by the subscriber when the case leaves the screen or a status change completes.
@@ -413,6 +416,12 @@ With no report open, the hub answers 200 with an empty context and no `context.v
 ```
 
 A subscriber calls it after a reconnect, or when a `context.priorVersionId` does not match the version it holds.
+It takes `context.versionId` from the answer as the version it holds.
+It does not act on the `content` Bundle, since Roy publishes again whatever still needs an answer.
+An update that led to the call is then handled as usual, because every update carries the full status and text.
+
+If the answer names another report, or none, the subscriber's report is no longer open.
+The subscriber does not publish its open again on its own, since whoever changed the context did so later.
 
 ### syncerror
 
@@ -578,6 +587,11 @@ A retry reuses the same event `id`.
 It is the same event again, with the same `context.versionId` and `context.priorVersionId`, so the subscriber checks for a repeated `id` before it compares versions.
 The subscriber's backend must treat a repeated `id` as a duplicate, so that a retried sign cannot create two final reports.
 
+The client helps with this for as long as the page lives.
+It answers 200 again to a repeated `id` that it has answered 200 before, without performing the change again, and makes sure that the close is published.
+It performs the change again for a repeated `id` that failed.
+A repeated `id` that arrives while the first is still being handled waits for it.
+
 ## Token expiry and reconnect
 
 ### Token expiry
@@ -597,10 +611,15 @@ A new session returns the same `hub.topic` for as long as the Roy session lasts.
 A different `hub.topic` means Roy restarted and the hub holds no context.
 Tokens from before the restart no longer work.
 If the subscriber still has a report open, the client then publishes its `DiagnosticReport-open` again.
+The open published again carries the status and the text that the subscriber has stored by then.
+
+In step 1 the hub may answer 401 because it no longer knows the pairing.
+A new pairing raises a prompt in Roy, so the client makes one only when the user asks it to connect.
 
 An event the subscriber was handling when the socket dropped is unanswered.
 The client does not answer it on the new socket.
 For a status change, the rules in [confirming a status change](#confirming-a-status-change) apply, and Roy retries with the same `id`.
+If the change succeeds after the socket dropped, the client still publishes the close.
 
 ## Several studies on one report
 
