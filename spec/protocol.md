@@ -182,7 +182,7 @@ The hub answers 202 with an unguessable WebSocket address.
 ```
 
 The address is the credential, so the socket carries no token.
-It accepts one socket, within 5 seconds of the answer, and the hub answers 404 to any other upgrade.
+It accepts one socket, within 5 seconds of the answer, and the hub answers 404 to an upgrade on an address that is unknown, already used, or older than that.
 The first frame on the socket confirms the subscription, with `"hub.mode": "subscribe"`, `hub.topic`, `hub.events` and `hub.lease_seconds`.
 The hub then resends the current open event, if there is one, as first broadcast: the same `id` and the `context.versionId` of the open.
 The subscription lasts as long as the socket, and the lease is not enforced.
