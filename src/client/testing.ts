@@ -21,9 +21,9 @@ type BrowserFetch = {
   intercept?: (line: string) => Response | Promise<Response> | undefined;
 };
 
-/** A `fetch` as a page at `origin` has it, with a view of its calls. */
-export function browserFetch(origin = ORIGIN): BrowserFetch {
-  const send = fetchFrom(origin);
+/** A `fetch` as a page at `ORIGIN` has it, with a view of its calls. */
+export function browserFetch(): BrowserFetch {
+  const send = fetchFrom(ORIGIN);
   const browser: BrowserFetch = {
     requests: [],
     async fetch(url, init = {}) {
@@ -42,7 +42,7 @@ export function browserFetch(origin = ORIGIN): BrowserFetch {
  * The other way round, `keepOpen` and `lose` leave the hub with a socket that the client has
  * given up, until `endKept`, as a hub notices late too.
  */
-function browserWebSocket(holdCloses: boolean, origin = ORIGIN) {
+function browserWebSocket(holdCloses: boolean) {
   const sockets: WebSocket[] = [];
   const sent: unknown[] = [];
   const held: (() => void)[] = [];
@@ -82,7 +82,7 @@ function browserWebSocket(holdCloses: boolean, origin = ORIGIN) {
     },
     WebSocket: class extends WebSocket {
       constructor(url: string) {
-        super(url, { origin });
+        super(url, { origin: ORIGIN });
         sockets.push(this);
         // Without a listener, a connection that breaks would throw.
         this.on("error", () => {});

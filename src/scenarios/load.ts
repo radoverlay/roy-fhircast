@@ -27,31 +27,31 @@ function fill({ $fixture: path, ...rest }: Json, fixtures: unknown): unknown {
 }
 
 /** Reads a JSON file. With fixtures, each `$fixture` in it is filled in, the innermost first. */
-const read = (directory: string, file: string, fixtures?: unknown) =>
-  JSON.parse(readFileSync(directory + file, "utf8"), (_, value: unknown) =>
+const read = (file: string, fixtures?: unknown) =>
+  JSON.parse(readFileSync(DIRECTORY + file, "utf8"), (_, value: unknown) =>
     fixtures !== undefined && isObject(value) && "$fixture" in value
       ? fill(value, fixtures)
       : value,
   );
 
 /** Reads the scenario files as they are, with the fixtures filled in and nothing else done. */
-export function readScenarios(directory = DIRECTORY) {
+export function readScenarios() {
   // A test checks the files against the schema, which is what their types here rest on.
-  const fixtures: Fixtures = read(directory, "fixtures.json");
+  const fixtures: Fixtures = read("fixtures.json");
   const files = new Map<string, ScenarioFile>();
   // oxlint-disable-next-line unicorn/no-array-sort -- toSorted is not in the ES2022 library
-  for (const file of readdirSync(directory).sort()) {
+  for (const file of readdirSync(DIRECTORY).sort()) {
     const name = SCENARIO_FILE.exec(file)?.[1];
-    const scenario: ScenarioFile | undefined = name && read(directory, file, fixtures);
+    const scenario: ScenarioFile | undefined = name && read(file, fixtures);
     if (name && scenario) files.set(name, scenario);
   }
-  const schema: unknown = read(directory, "scenario.schema.json");
+  const schema: unknown = read("scenario.schema.json");
   return { fixtures, files, schema };
 }
 
 /** Loads every scenario, each with the steps of its `given` scenarios before its own. */
-export function loadScenarios(directory = DIRECTORY) {
-  const { fixtures, files } = readScenarios(directory);
+export function loadScenarios() {
+  const { fixtures, files } = readScenarios();
 
   /** The names of the scenarios that run before this one, each once, then its own. */
   function chain(name: string, seen: string[] = []): string[] {
@@ -76,8 +76,8 @@ export function loadScenarios(directory = DIRECTORY) {
 }
 
 /** The scenarios that apply to a consumer, in the order of their names. */
-export function scenariosFor(consumer: Consumer, directory?: string): Scenario[] {
-  return [...loadScenarios(directory).scenarios.values()].filter(({ consumers }) =>
+export function scenariosFor(consumer: Consumer): Scenario[] {
+  return [...loadScenarios().scenarios.values()].filter(({ consumers }) =>
     consumers.includes(consumer),
   );
 }
