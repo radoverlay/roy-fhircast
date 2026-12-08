@@ -308,11 +308,36 @@ The publisher makes the `id`, which must be unique, and the hub broadcasts the e
 The hub answers 202 when it accepts the event, then broadcasts it to all subscribers, including the sender.
 A publisher treats any 2xx as accepted.
 A subscriber answers the broadcast of its own event with 200, and an open or a close from another subscriber with 202.
-The hub answers 400 to an event that lacks a required context key, and 409 to a close that names a report other than the open one.
 It answers 403 to a `DiagnosticReport-update` from a subscriber, whatever it holds.
 In this version only Roy publishes updates, so no subscriber can change the report that another is asked to store or sign.
 It broadcasts nothing for an event it rejects.
 The hub answers 202 to an event whose name it does not know, and does not broadcast it.
+
+The hub reads this much of an event before it accepts it.
+
+| Event                     | What the context must hold                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `DiagnosticReport-open`   | `report`, `patient` and at least one `study`, each a resource of its type with an `id`. |
+| `DiagnosticReport-close`  | The same as an open.                                                                    |
+| `DiagnosticReport-update` | `report` and `patient` as references, and `updates` with an entry for that report.      |
+| `syncerror`               | `operationoutcome` with a resource.                                                     |
+
+It does not check the [required fields](#required-fields) of each resource.
+They are a duty of the publisher, and a receiver may rely on them.
+
+The hub's answers to a request have an order, and the first that applies is given.
+
+| Status | When                                                                                      |
+| ------ | ----------------------------------------------------------------------------------------- |
+| 403    | The `Origin` or the `Host` is not allowed.                                                |
+| 413    | The body is larger than 1 MiB.                                                            |
+| 401    | The token is missing, unknown, expired, or was given to another origin.                   |
+| 400    | The body is not an event, names another `hub.topic`, or lacks what the table above lists. |
+| 403    | The event is an update from a subscriber.                                                 |
+| 409    | A close names a report other than the open one, or no report is open.                     |
+
+So a 400 comes before a 409: an event that the hub cannot read is answered 400 whatever is open.
+An update from a subscriber is answered 403 before its context is read.
 
 ### DiagnosticReport-open
 
@@ -465,7 +490,7 @@ With no report open, the hub answers 200 with an empty context and no `context.v
 { "context.type": "", "context": [] }
 ```
 
-A subscriber calls it after a reconnect, or when a `context.priorVersionId` does not match the version it holds.
+A subscriber that has a report open calls it after a reconnect, and when a `context.priorVersionId` does not match the version it holds.
 It takes `context.versionId` from the answer as the version it holds.
 It does not act on the `content` Bundle, since Roy publishes again whatever still needs an answer.
 An update that led to the call is then handled as usual, because every update carries the full status and text.
@@ -525,7 +550,7 @@ A coding is left out when there is nothing to name, as for a lost socket.
 
 The hub sends one to the other subscribers on the topic in three cases.
 
-- A subscriber's socket is lost.
+- A subscriber's socket ends for any reason other than the hub ending the subscription, including a page that closes it on purpose.
 - A subscriber answers an open or close with an error status.
 - A subscriber does not answer an open or close in time.
 
@@ -533,6 +558,8 @@ As in FHIRcast, the hub sends none for an answer to an update.
 Roy shares the hub's process and sees each answer, or the lack of one, directly.
 
 A subscriber may publish one itself, for an event it answered 202 and then could not act on.
+For Roy, a `syncerror` fails the pending status change when it names that status event or names no event, whoever sent it.
+One that names another event changes nothing for Roy.
 A subscriber answers a `syncerror` with 200.
 
 ## Report content
@@ -758,6 +785,15 @@ Event names compare without regard to case, as in FHIRcast.
 | Subscription lease                             | `hub.lease_seconds` is sent and not enforced. A subscription lasts as long as its socket.             |
 | A subscriber that does not answer              | FHIRcast says the hub shall unsubscribe it. This hub keeps it, so that Roy can retry a status change. |
 | Answer frame                                   | May carry `message` beside `id` and `status`.                                                         |
+| Unsubscribe                                    | There is no `hub.mode` of `unsubscribe`. A subscriber ends its subscription by closing the socket.    |
+| Renewing a subscription                        | Not offered. Each subscribe request gives a new address, which accepts one socket within 60 seconds.  |
+| `syncerror` for a lost subscriber              | Sent whenever a socket ends, also when the subscriber closed it on purpose.                           |
+| An event name the hub does not know            | Accepted with 202 and not broadcast.                                                                  |
+| Who may publish an update                      | Only Roy. A subscriber's update is answered 403.                                                      |
+| `patient` in an update                         | Required, as a reference.                                                                             |
+| Versions in open and close                     | A subscriber sends no `context.versionId` in an open or a close, and the hub does not expect one.     |
+| Close confirms a status change                 | A close may name a status event in an extension, which FHIRcast does not define.                      |
+| Answer statuses                                | A 202 to an update says that the subscriber does not have the report open.                            |
 
 ## Not in this version
 
