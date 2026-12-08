@@ -23,13 +23,25 @@ This repository is experimental.
 It could become a way for other applications to integrate with Roy, but that is still to be determined.
 Nothing here is stable yet.
 
-Planned contents:
+What exists so far, all of it a draft:
 
-- a written specification of the protocol
-- a browser client for subscribers, in TypeScript
-- a stand-in hub that plays Roy's side, for developing without Roy Desktop
+- [the protocol](spec/protocol.md), a written specification
+- [a browser client](docs/client.md) for subscribers, in TypeScript under `src/client`
+- [a stand-in hub](#stand-in-hub) that plays Roy's side, for developing without Roy Desktop
+
+Still planned:
+
 - test scenarios that define the expected exchanges
 - a minimal example page
+
+## Browser client
+
+`src/client` is the library a subscriber's page uses to speak the protocol.
+It pairs with Roy, keeps the connection, announces the open report, and hands the page each draft and each sign to perform.
+It has no dependencies, and is not published as a package yet.
+
+- [Using the client](docs/client.md) is the guide for a subscriber developer.
+- [Browser access to loopback](docs/browser.md) has the rules for reaching Roy from a page, which the client follows.
 
 ## Stand-in hub
 
@@ -53,6 +65,7 @@ It prints event names, ids and statuses, and never the contents of a message.
 | `--pairings <file>`           | Keep pairings in a JSON file, so that they survive a restart of the stand-in.        |
 
 Tests start the same hub in process with `startHub` from `src/hub/hub.ts`, and `src/hub/testing.ts` has helpers that pair, start a session and subscribe.
+The client's tests run the real client against it, with the helpers in `src/client/testing.ts`.
 
 ## Development
 
