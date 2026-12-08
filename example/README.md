@@ -11,7 +11,7 @@ There is no framework, no bundler and no dependency.
 | [`server.ts`](server.ts)   | A development server that serves the sources to the browser. |
 
 The cases are the synthetic ones in [`scenarios/fixtures.json`](../scenarios/fixtures.json).
-The backend lives in the page and forgets everything on a reload.
+The fake backend lives in the page, has nothing to do with Roy's own servers, and forgets everything on a reload.
 A real backend keeps its reports, and checks for a repeated event id itself, as [the duplicate rule](../docs/client.md#the-duplicate-rule) describes.
 
 ## Running it
@@ -42,7 +42,7 @@ The page says whether the case is open at Roy, which stops being so when another
 
 ## Seeing every path
 
-The switches under "Fake backend" choose how the backend takes what Roy sends: it succeeds, fails, is refused, or waits for you to decide.
+The switches under "Fake backend" choose how the page's fake backend takes what Roy sends: it succeeds, fails, is refused, or waits for you to decide.
 A failure or a refusal reaches Roy with the reason in the text field, which the hub's prompt prints.
 After a failed sign, set the switch back and type `retry` at the hub's prompt.
 The sign arrives again under the same event id, and the list of status changes shows it once.
@@ -58,7 +58,7 @@ The stand-in hub can check the page against a [scenario](../scenarios/README.md#
 pnpm run hub --scenario 06-sign-retried
 ```
 
-1. Reload the page, so that the backend holds nothing, and set both switches to "waits for you to decide".
+1. Reload the page, so that its fake backend holds nothing, and set both switches to "waits for you to decide".
 2. Do what the hub's prompt asks at each step: connect, open the named case, then succeed, fail or refuse with the buttons.
    Where it asks to fail or to refuse with a message, put that message in the text field first.
    Where it asks to leave a request unanswered, click nothing.
