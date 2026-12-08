@@ -140,7 +140,8 @@ export type Link = {
   readonly state: LinkState;
   /**
    * Connects again after the link stopped or could not connect, and resolves like `connect`.
-   * While the link is connected or already on its way, it changes nothing.
+   * While the link is connected, connecting or pairing, it changes nothing.
+   * While the link is reconnecting, it tries again at once.
    */
   connect(options?: { interactive?: boolean }): Promise<LinkState>;
   /** Closes the connection and stops reconnecting. Roy keeps the report it has open. */

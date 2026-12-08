@@ -31,6 +31,15 @@ const stopped = (reason: StopReason) => new Halt({ status: "stopped", reason });
 /** Thrown inside an attempt that a later attempt, or a disconnect, has replaced. */
 class Replaced extends Error {}
 
+/** A page in a sandboxed frame has no storage, and then finds no report again after a reload. */
+function tabStorage(): ConnectOptions["storage"] {
+  try {
+    return globalThis.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Connects the page to Roy: it pairs if need be, starts a session, subscribes and opens the
  * socket, and from then on reconnects on its own.
@@ -43,15 +52,6 @@ class Replaced extends Error {}
  * Show a "Connect to Roy" button, which calls `link.connect()`, in every state except
  * `connecting`, `pairing`, `connected` and `reconnecting`.
  */
-/** A page in a sandboxed frame has no storage, and then finds no report again after a reload. */
-function tabStorage(): ConnectOptions["storage"] {
-  try {
-    return globalThis.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 export async function connect(options: ConnectOptions): Promise<Link> {
   const {
     app,
