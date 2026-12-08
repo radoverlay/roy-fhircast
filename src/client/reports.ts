@@ -202,7 +202,7 @@ export function createReports(connection: Connection) {
         // Any answer ends the claim: a 409 says that the hub has another report open, or none.
         if (atHub === report) setAtHub(undefined);
       } else if (isSuccess(status)) {
-        // Unless another subscriber's open has followed this one's broadcast in the meantime.
+        // Unless an open that this link did not publish has followed its broadcast in the meantime.
         if (report.replaced) report.opened.resolve();
         else accepted(report);
       } else {
@@ -294,7 +294,7 @@ export function createReports(connection: Connection) {
       return void reconcile();
     }
     const report = atHub;
-    // Received only: the report is not open here, and another subscriber may have it open.
+    // Received only: the report is not open here, as in a window that has just taken the link.
     if (!report || idOf(report) !== reportId) return answer(202);
     // A draft or a second status change that was on its way must not land on a report whose
     // status change is done, such as a draft over a signed report.
@@ -449,7 +449,7 @@ export function createReports(connection: Connection) {
         // Nobody but this subscriber has cause to send one, so there is nothing to tell the page.
         case EVENTS.syncError:
           return answer(200);
-        // Received only: an event from another subscriber, or one this client does not know.
+        // Received only: an event that this client does not know.
         default:
           return answer(202);
       }
