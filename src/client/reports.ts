@@ -1,11 +1,19 @@
 import { buildCase, type Case } from "../fhir/build.ts";
-import { closeContext, openContext } from "../fhir/events.ts";
+import { closeContext, openContext, parseUpdate } from "../fhir/events.ts";
 import type { ReportStatus } from "../fhir/types.ts";
 import { EVENTS, type EventName } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { ContextEntry, EventEnvelope } from "../protocol/messages.ts";
 import { isSuccess, knownEvent } from "../protocol/parse.ts";
+import { statusForAction } from "../protocol/status.ts";
 import { HubError } from "./session.ts";
+import type { ReportStatusHandler, ReportTextHandler } from "./types.ts";
+
+/**
+ * Thrown by a handler to refuse an update, which the client answers with 409.
+ * Any other error is a failure, answered with 500.
+ */
+export class Refusal extends Error {}
 
 type Deferred = { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void };
 
@@ -65,6 +73,13 @@ export function createReports({ connected, topic, publish, log }: Connection) {
   /** The opens and closes this link published, by event id, to know its own broadcasts. */
   const published = new Map<string, OpenReport>();
 
+  let textHandler: ReportTextHandler | undefined;
+  let statusHandler: ReportStatusHandler | undefined;
+  /** Updates are handled one at a time, in the order they arrived. */
+  let queue = Promise.resolve();
+  /** Whether the handler succeeded, for each update handled lately, by event id. */
+  const handled = new Map<string, boolean>();
+
   function setAtHub(report: OpenReport | undefined) {
     if (atHub !== report) atHub?.closed.resolve();
     atHub = report;
@@ -111,6 +126,49 @@ export function createReports({ connected, topic, publish, log }: Connection) {
     await reconcile();
   }
 
+  async function update(event: EventEnvelope, answer: Answer): Promise<void> {
+    const parsed = parseUpdate(event);
+    if (!parsed) return answer(400, "The update could not be read.");
+    const { reportId, action, text, versionId, priorVersionId } = parsed;
+    // A retry of an update that was acted on is answered again, and the handler does not run.
+    if (handled.get(event.id)) {
+      answer(200);
+      return void reconcile();
+    }
+    const report = atHub;
+    if (report?.facts.report.id !== reportId) return answer(409, "The report is not open here.");
+    report.versionId = versionId;
+
+    const meta = { eventId: event.id, reportId, versionId, priorVersionId };
+    let run;
+    if (action === "draft") {
+      const handler = textHandler;
+      if (text === undefined) return answer(400, "The draft has no text.");
+      if (!handler) return answer(202);
+      run = () => handler(text, meta);
+    } else {
+      const handler = statusHandler;
+      if (!handler) return answer(501, "The subscriber does not handle status changes.");
+      run = () => handler(action, { ...meta, ...(text !== undefined && { text }) });
+    }
+    try {
+      await run();
+    } catch (error) {
+      remember(handled, event.id, false);
+      const message = error instanceof Error ? error.message : undefined;
+      return answer(error instanceof Refusal ? 409 : 500, message);
+    }
+    remember(handled, event.id, true);
+    // The subscriber has now stored this much, which a later open or close carries.
+    report.facts.report.status = statusForAction(action);
+    if (text !== undefined) report.facts.report.text = text;
+    answer(200);
+    if (action === "draft") return;
+    // A status change that succeeded ends with a close that carries the stored status.
+    if (wanted === report) wanted = undefined;
+    void reconcile();
+  }
+
   /** Lets go of a report that the page replaced before the hub had it. */
   function replaceWanted(next: OpenReport | undefined) {
     if (wanted !== atHub) wanted?.opened.resolve();
@@ -153,6 +211,13 @@ export function createReports({ connected, topic, publish, log }: Connection) {
       return report.opened.promise;
     },
 
+    setTextHandler(handler: ReportTextHandler) {
+      textHandler = handler;
+    },
+    setStatusHandler(handler: ReportStatusHandler) {
+      statusHandler = handler;
+    },
+
     close(): Promise<void> {
       const closing = atHub;
       replaceWanted(undefined);
@@ -169,6 +234,14 @@ export function createReports({ connected, topic, publish, log }: Connection) {
         }
         case EVENTS.close:
           return answer(published.has(event.id) ? 200 : 202);
+        case EVENTS.update:
+          // One update that fails here must not hold up the ones behind it.
+          queue = queue
+            .then(() => update(event, answer))
+            .catch((error: unknown) =>
+              log({ what: "update failed", name: error instanceof Error ? error.name : undefined }),
+            );
+          return;
         case EVENTS.syncError:
           return answer(200);
         // Received only: an event from another subscriber, or one this client does not know.

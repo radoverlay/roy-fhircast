@@ -2,6 +2,7 @@ import type { Case } from "../fhir/build.ts";
 import type { ReportStatus } from "../fhir/types.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { App, User } from "../protocol/messages.ts";
+import type { StatusAction } from "../protocol/status.ts";
 import type { KeyStore } from "./keys.ts";
 import type { Fetch, LoopbackPermission } from "./loopback.ts";
 
@@ -46,6 +47,35 @@ export type LinkState =
   /** The connection was lost, and the client tries again, waiting longer each time. */
   | { status: "reconnecting" }
   | { status: "stopped"; reason: StopReason };
+
+export type UpdateMeta = {
+  /**
+   * The id of the event. A retry from Roy repeats it, so the subscriber's backend must treat a
+   * second request under the same id as a duplicate.
+   */
+  eventId: string;
+  reportId: string;
+  versionId: string;
+  priorVersionId: string;
+};
+
+/** `text` is the full report text, left out only on a discard. */
+export type StatusMeta = UpdateMeta & { text?: string };
+
+/**
+ * Stores a draft of the report text.
+ * The client answers Roy 200 when the handler resolves, and an error status when it throws.
+ */
+export type ReportTextHandler = (text: string, meta: UpdateMeta) => void | Promise<void>;
+
+/**
+ * Performs a sign, preliminary sign, addendum or discard under the subscriber's own session.
+ * Resolve only once the report is stored and queued for delivery: the client then answers Roy
+ * 200 and closes the report.
+ * Throw to tell Roy that the action failed, with a message that a person can read and that
+ * holds no patient data.
+ */
+export type ReportStatusHandler = (action: StatusAction, meta: StatusMeta) => void | Promise<void>;
 
 /** The part of the standard `WebSocket` that the client uses. */
 export type Socket = {
@@ -116,4 +146,16 @@ export type Link = {
    * Resolves when the hub no longer holds the report this link opened, at once if it holds none.
    */
   closeReport(): Promise<void>;
+
+  /**
+   * Sets the handler for drafts, replacing any earlier one.
+   * Updates are handled one at a time, in the order Roy sent them.
+   * Without a handler the client answers a draft 202, received only.
+   */
+  onReportText(handler: ReportTextHandler): void;
+  /**
+   * Sets the handler for status changes, replacing any earlier one.
+   * Without a handler the client answers a status change with an error.
+   */
+  onReportStatus(handler: ReportStatusHandler): void;
 };

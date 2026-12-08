@@ -345,6 +345,8 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     },
     openReport: (facts) => reports.open(facts),
     closeReport: () => reports.close(),
+    onReportText: (handler) => reports.setTextHandler(handler),
+    onReportStatus: (handler) => reports.setStatusHandler(handler),
     async forgetPairing() {
       halt({ status: "pairing-needed" });
       await keyStore.delete(hub);
