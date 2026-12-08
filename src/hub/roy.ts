@@ -21,9 +21,6 @@ type Update<A extends Action = Action> = {
    * Until an error answer or a `syncerror` says otherwise, Roy can only retry it.
    */
   unresolved?: boolean;
-  /** How many subscribers were sent the event, and how many of them have yet to answer. */
-  sent: number;
-  awaited: number;
   resolve?: (outcome: Outcome) => void;
   timer?: ReturnType<typeof setTimeout>;
 };
@@ -120,15 +117,15 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     );
     if (!event) throw new Error("The topic refused the update.");
     if (change) change.followed = true;
-    return { event, reportId: open.id, action, result: "pending", sent: 0, awaited: 0 };
+    return { event, reportId: open.id, action, result: "pending" };
   }
 
-  /** Every subscriber that was sent the event has answered, and none acted on it or failed. */
-  function onlyReceived(update: Update) {
+  /** Nobody acts on the update: the subscriber only received it, or none is connected. */
+  function notActedOn(update: Update, received: boolean) {
     if (update.result !== "pending") return;
     const eventId = update.event.id;
     // A 202 says that a draft arrived. It never says that a status change was performed.
-    if (update.action === "draft" && update.sent > 0) {
+    if (update.action === "draft" && received) {
       settle(update, { eventId, result: "confirmed", by: "answer", status: 202 });
     } else {
       settle(update, { eventId, result: "failed", reason: "No subscriber has the report open." });
@@ -147,10 +144,9 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     const outcome = new Promise<Outcome>((resolve) => {
       update.resolve = resolve;
     });
-    update.sent = Number(broadcast(update.event));
-    update.awaited = update.sent;
+    const sent = broadcast(update.event);
     emitReport();
-    if (update.sent === 0) onlyReceived(update);
+    if (!sent) notActedOn(update, false);
     return outcome;
   }
 
@@ -189,7 +185,6 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       const { id, status } = answer;
       const update = updates.get(id);
       if (!update) return;
-      update.awaited--;
       if (!isSuccess(status)) {
         // A subscriber without the report answers 202, so an error comes from one that has it,
         // and says for certain that the update was not performed.
@@ -197,8 +192,8 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
         settle(update, { eventId: id, result: "failed", reason: reasonFor(answer), status });
       } else if (status !== 202) {
         settle(update, { eventId: id, result: "confirmed", by: "answer", status });
-      } else if (update.awaited <= 0) {
-        onlyReceived(update);
+      } else {
+        notActedOn(update, true);
       }
     },
 
@@ -208,7 +203,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       if (name === EVENTS.syncError) {
         const error = parseSyncError(envelope);
         const update = error?.eventId ? updates.get(error.eventId) : statusChange;
-        // Only a status change fails this way. A draft has the answers of its subscribers.
+        // Only a status change fails this way. A draft has the answer of its subscriber.
         if (!error || !update || update.action === "draft") return;
         const reason = error.diagnostics ?? "The subscriber reported an error.";
         if (error.eventId) update.unresolved = false;
