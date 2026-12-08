@@ -21,6 +21,13 @@ export function playSubscriber(hub: { origin: string }, bindings: Bindings, wait
   let frames = createQueue<{ data: unknown }>();
   let closes = createQueue<true>();
 
+  /** Every frame so far must have been a step, on the socket that it arrived on. */
+  function nothingLeft() {
+    if (frames.items.length) {
+      throw new Divergence("the hub sent a frame that the scenario does not have");
+    }
+  }
+
   return {
     async request({ method, path, bearer, json, form }) {
       const body =
@@ -64,6 +71,9 @@ export function playSubscriber(hub: { origin: string }, bindings: Bindings, wait
     },
 
     async socketOpens(url) {
+      nothingLeft();
+      // A page that opens a socket again has lost the one before, or was reloaded.
+      socket?.close();
       frames = createQueue();
       closes = createQueue();
       const [arriving, closing] = [frames, closes];
@@ -92,9 +102,7 @@ export function playSubscriber(hub: { origin: string }, bindings: Bindings, wait
     async finish() {
       await sleep(waits.quietMs);
       socket?.close();
-      if (frames.items.length) {
-        throw new Divergence("the hub sent a frame that the scenario does not have");
-      }
+      nothingLeft();
     },
   };
 }
