@@ -63,13 +63,15 @@ test("$new captures a value that was not seen before, and $var expects it again"
   ]);
 });
 
-test("within one message $var gives the value from before the message", () => {
-  const state = bindings({ version: "v1" });
-  const pattern = { versionId: { $new: "version" }, priorVersionId: { $var: "version" } };
-  expect(match(pattern, { versionId: "v2", priorVersionId: "v1" }, state)).toEqual([]);
-  expect(state.vars.version).toBe("v2");
-  const made = make(pattern, state);
-  expect(made).toEqual({ versionId: state.vars.version, priorVersionId: "v2" });
+test("$var sees what $new captures in the same message, wherever it stands", () => {
+  const state = bindings({ id: "old" });
+  const pattern = { again: { $var: "id" }, id: { $new: "id" } };
+  expect(match(pattern, { again: "new", id: "new" }, state)).toEqual([]);
+  expect(match(pattern, { again: "new", id: "newer" }, state)).toEqual([
+    "again: expected the value of id, got another string",
+  ]);
+  expect(make(pattern, state)).toEqual({ again: state.vars.id, id: state.vars.id });
+  expect(state.vars.id).not.toBe("new");
 });
 
 test("a message that differs captures nothing", () => {

@@ -35,6 +35,11 @@ function found(actual: unknown, expected: unknown) {
     : `a value of type ${kind(actual)}`;
 }
 
+const withBound = (bindings: Bindings, bound: Record<string, string>): Bindings => ({
+  ...bindings,
+  vars: { ...bindings.vars, ...bound },
+});
+
 function variable(name: unknown, { vars }: Bindings) {
   const value = vars[String(name)];
   if (value === undefined) throw new ScenarioError(`The variable ${String(name)} is not set yet.`);
@@ -71,6 +76,7 @@ function walk(
   bindings: Bindings,
   bound: Record<string, string>,
   problems: string[],
+  later: (() => void)[],
 ) {
   const differs = (expected: string, got = found(actual, pattern)) =>
     void problems.push(`${path || "the message"}: expected ${expected}, got ${got}`);
@@ -81,7 +87,7 @@ function walk(
       return differs(`${pattern.length} entries`, `${actual.length}`);
     }
     for (const [index, entry] of pattern.entries()) {
-      walk(entry, actual[index], `${path}[${index}]`, bindings, bound, problems);
+      walk(entry, actual[index], `${path}[${index}]`, bindings, bound, problems, later);
     }
     return undefined;
   }
@@ -105,11 +111,16 @@ function walk(
     bound[String(pattern.$new)] = actual;
     return undefined;
   }
-  const value = computed(pattern, bindings);
-  if (value) return actual === value[0] ? undefined : differs(value[1], found(actual, ""));
+  if ("$var" in pattern || "$proof" in pattern || "$base64" in pattern) {
+    // Compared once the whole message is read, so that it sees what the message itself captures.
+    return void later.push(() => {
+      const [value, name] = computed(pattern, withBound(bindings, bound)) ?? [];
+      if (actual !== value) differs(name ?? "", found(actual, ""));
+    });
+  }
   if (!isObject(actual)) return differs("an object");
   for (const [key, entry] of Object.entries(pattern)) {
-    walk(entry, actual[key], path ? `${path}.${key}` : key, bindings, bound, problems);
+    walk(entry, actual[key], path ? `${path}.${key}` : key, bindings, bound, problems, later);
   }
   return undefined;
 }
@@ -117,43 +128,45 @@ function walk(
 /**
  * Compares a message with a pattern, and gives each difference in plain words.
  * When there is none, the values that `$new` captured are kept.
- * Within one message, `$var` gives the value from before the message.
+ * A `$var` or a `$proof` sees what a `$new` in the same message captures.
  */
 export function match(pattern: Pattern, actual: unknown, bindings: Bindings): string[] {
   const bound: Record<string, string> = {};
   const problems: string[] = [];
-  walk(pattern, actual, "", bindings, bound, problems);
+  const later: (() => void)[] = [];
+  walk(pattern, actual, "", bindings, bound, problems, later);
+  for (const compare of later) compare();
   if (problems.length === 0) Object.assign(bindings.vars, bound);
   return problems;
 }
 
 const OMIT = Symbol("omit");
 
-function build(pattern: Pattern, bindings: Bindings, bound: Record<string, string>): unknown {
-  if (Array.isArray(pattern)) return pattern.map((entry) => build(entry, bindings, bound));
+/** Makes a value for each `$new` in a pattern: 32 random bytes as base64url. */
+function renew(pattern: Pattern, vars: Record<string, string>) {
+  if (typeof pattern !== "object" || pattern === null) return;
+  for (const [key, entry] of Object.entries(pattern)) {
+    if (key === "$new") vars[String(entry)] = randomBytes(32).toString("base64url");
+    else renew(entry, vars);
+  }
+}
+
+function build(pattern: Pattern, bindings: Bindings): unknown {
+  if (Array.isArray(pattern)) return pattern.map((entry) => build(entry, bindings));
   if (!isObject(pattern)) return pattern;
   if ("$absent" in pattern) return OMIT;
   if ("$like" in pattern) return pattern.$like;
-  if ("$new" in pattern) {
-    const value = randomBytes(32).toString("base64url");
-    bound[String(pattern.$new)] = value;
-    return value;
-  }
+  if ("$new" in pattern) return variable(pattern.$new, bindings);
   const value = computed(pattern, bindings);
   if (value) return value[0];
-  const entries = Object.entries(pattern).map(([key, entry]) => [
-    key,
-    build(entry, bindings, bound),
-  ]);
+  const entries = Object.entries(pattern).map(([key, entry]) => [key, build(entry, bindings)]);
   return Object.fromEntries(entries.filter(([, entry]) => entry !== OMIT));
 }
 
 /** Makes the message that a pattern describes, for a runner that sends it. */
 export function make(pattern: Pattern, bindings: Bindings): unknown {
-  const bound: Record<string, string> = {};
-  const made = build(pattern, bindings, bound);
-  Object.assign(bindings.vars, bound);
-  return made;
+  renew(pattern, bindings.vars);
+  return build(pattern, bindings);
 }
 
 /** Fills each `{name}` in a request path with the variable of that name. */
