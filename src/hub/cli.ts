@@ -219,7 +219,10 @@ const commands: Record<string, { help: string; run: (argument: string) => unknow
   state: { help: "show the topic, the subscribers and the open report", run: showState },
   text: {
     help: "<text>: send one line of report text as a draft",
-    run: (text) => follow("draft", hub.sendText(text)),
+    run: (text) =>
+      text
+        ? follow("draft", hub.sendText(text))
+        : print("usage: text <text>, with the report text to send on the same line"),
   },
   paste: {
     help: "send the lines that follow as a draft, up to a line that holds only a dot",

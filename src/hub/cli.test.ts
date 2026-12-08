@@ -183,6 +183,17 @@ test("the prompt drives Roy by hand and prints no contents", async () => {
   }
 });
 
+test("text with nothing after it sends no draft, and says how it is used", async () => {
+  await start();
+  type("text");
+  type("  text   ");
+  await printed(/(usage: text <text>[^\n]*\n[^]*){2}/);
+  type("state");
+  await printed(/no report is open/);
+  // A draft that was sent would be followed by a line that starts with the word.
+  expect(output).not.toMatch(/^(> )?draft/m);
+});
+
 const { cases, texts } = loadScenarios().fixtures;
 const ONE_STUDY = cases["one-study"]?.facts ?? Object();
 
