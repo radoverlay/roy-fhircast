@@ -1,0 +1,67 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber closes the report while Roy has unsent edits, and the close wins",
+  "given": ["04-draft-saved"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "intent": { "do": "close" },
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "json": {
+          "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+          "id": { "$new": "closeId" },
+          "event": {
+            "hub.topic": { "$var": "topic" },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "partial",
+                  "presentedForm": { "$absent": true }
+                }
+              },
+              { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
+              { "key": "study", "resource": { "$fixture": "cases.one-study.studies.0" } }
+            ]
+          }
+        }
+      }
+    },
+    { "actor": "hub", "response": { "status": 202 } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$var": "closeId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-close",
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "partial",
+                "presentedForm": { "$absent": true }
+              }
+            },
+            { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
+            { "key": "study", "resource": { "$fixture": "cases.one-study.studies.0" } }
+          ]
+        }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": { "$var": "closeId" }, "status": 200 } },
+    {
+      "actor": "roy",
+      "action": "send-text",
+      "text": { "$fixture": "texts.draft-2" },
+      "refused": true
+    }
+  ]
+}
