@@ -1,5 +1,5 @@
-import { EVENTS, type EventName } from "../protocol/constants.ts";
-import type { ContextEntry, EventEnvelope } from "../protocol/messages.ts";
+import { EVENTS, type EventName, SYNC_ERROR_SYSTEMS } from "../protocol/constants.ts";
+import type { ContextEntry, EventEnvelope, SyncErrorEntry } from "../protocol/messages.ts";
 import { contextEntries, isObject, knownEvent } from "../protocol/parse.ts";
 import { type Action, actionForStatus, statusForAction } from "../protocol/status.ts";
 import { type CaseResources, reportCore } from "./build.ts";
@@ -45,6 +45,63 @@ export function updateContext({ reportId, patientId, action, text }: UpdateFacts
     { key: "patient", reference: patient },
     { key: "updates", resource: updates },
   ];
+}
+
+export type SyncError = {
+  /** A short reason for a person, with no patient data. */
+  diagnostics?: string;
+  /** The event the error is about. */
+  eventId?: string;
+  eventName?: string;
+  /** The `client.name` of the subscriber that failed. */
+  subscriber?: string;
+};
+
+const SYNC_ERROR_CODINGS = [
+  ["eventId", SYNC_ERROR_SYSTEMS.eventId],
+  ["eventName", SYNC_ERROR_SYSTEMS.eventName],
+  ["subscriber", SYNC_ERROR_SYSTEMS.subscriber],
+] as const;
+
+export function syncErrorContext(error: SyncError): [SyncErrorEntry] {
+  const coding = SYNC_ERROR_CODINGS.flatMap(([field, system]) => {
+    const code = error[field];
+    return code ? [{ system, code }] : [];
+  });
+  return [
+    {
+      key: "operationoutcome",
+      resource: {
+        resourceType: "OperationOutcome",
+        issue: [
+          {
+            severity: "warning",
+            code: "processing",
+            ...(error.diagnostics && { diagnostics: error.diagnostics }),
+            ...(coding.length && { details: { coding } }),
+          },
+        ],
+      },
+    },
+  ];
+}
+
+/** Reads a received `syncerror`, or gives undefined when it is not one. */
+export function parseSyncError({ event }: EventEnvelope): SyncError | undefined {
+  if (knownEvent(event["hub.event"]) !== EVENTS.syncError) return undefined;
+  const outcome: unknown = contextEntries(event.context, "operationoutcome")[0]?.resource;
+  const issue: unknown =
+    isObject(outcome) && Array.isArray(outcome.issue) ? outcome.issue[0] : undefined;
+  if (!isObject(issue)) return undefined;
+  const codings: unknown[] =
+    isObject(issue.details) && Array.isArray(issue.details.coding) ? issue.details.coding : [];
+  const error: SyncError = {};
+  if (typeof issue.diagnostics === "string") error.diagnostics = issue.diagnostics;
+  for (const [field, system] of SYNC_ERROR_CODINGS) {
+    const coding = codings.find((candidate) => isObject(candidate) && candidate.system === system);
+    if (isObject(coding) && typeof coding.code === "string") error[field] = coding.code;
+  }
+  return error;
 }
 
 type Versions = { versionId?: string; priorVersionId?: string };

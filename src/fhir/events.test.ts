@@ -3,7 +3,15 @@ import { EVENTS } from "../protocol/constants.ts";
 import type { EventEnvelope } from "../protocol/messages.ts";
 import { parseFrame } from "../protocol/parse.ts";
 import { buildCase } from "./build.ts";
-import { buildEvent, closeContext, openContext, parseUpdate, updateContext } from "./events.ts";
+import {
+  buildEvent,
+  closeContext,
+  openContext,
+  parseSyncError,
+  parseUpdate,
+  syncErrorContext,
+  updateContext,
+} from "./events.ts";
 
 const resources = buildCase({
   report: { id: "report-1", status: "partial", text: "Entwurf" },
@@ -133,6 +141,29 @@ test("an update that is not understood gives undefined", () => {
     withReport({}),
   ];
   for (const envelope of cases) expect(parseUpdate(envelope)).toBeUndefined();
+});
+
+test("a syncerror names the event and the subscriber, and reads back", () => {
+  const error = {
+    diagnostics: "The subscriber did not answer in time.",
+    eventId: "event-1",
+    eventName: EVENTS.open,
+    subscriber: "Example Worklist",
+  };
+  const event = buildEvent("topic-1", EVENTS.syncError, syncErrorContext(error));
+  expect(event.event.context[0]?.resource).toMatchObject({
+    resourceType: "OperationOutcome",
+    issue: [{ severity: "warning", code: "processing", diagnostics: error.diagnostics }],
+  });
+  expect(parseSyncError(event)).toEqual(error);
+});
+
+test("a syncerror leaves out the codings it has nothing to name", () => {
+  const event = buildEvent("topic-1", EVENTS.syncError, syncErrorContext({ subscriber: "A" }));
+  expect(JSON.stringify(event)).not.toContain("eventid");
+  expect(parseSyncError(event)).toEqual({ subscriber: "A" });
+  expect(parseSyncError(buildEvent("topic-1", EVENTS.open, []))).toBeUndefined();
+  expect(parseSyncError(buildEvent("topic-1", EVENTS.syncError, []))).toBeUndefined();
 });
 
 test("the event name compares without regard to case", () => {
