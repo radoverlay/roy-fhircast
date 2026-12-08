@@ -33,12 +33,29 @@ export function browserFetch(origin = ORIGIN): BrowserFetch {
   return browser;
 }
 
-/** A `WebSocket` that sends the `Origin` header a browser would send. */
+/** A `WebSocket` that sends the `Origin` header a browser would send, and a view of its frames. */
 export function browserWebSocket(origin = ORIGIN) {
-  return class extends WebSocket {
-    constructor(url: string) {
-      super(url, { origin });
-    }
+  const sockets: WebSocket[] = [];
+  const sent: unknown[] = [];
+  return {
+    /** Every frame the client sent, parsed. */
+    sent,
+    /** Hands the client a frame, as if the hub had sent it on the latest socket. */
+    deliver(frame: unknown) {
+      const data = typeof frame === "string" ? frame : JSON.stringify(frame);
+      sockets.at(-1)?.emit("message", Buffer.from(data), false);
+    },
+    WebSocket: class extends WebSocket {
+      constructor(url: string) {
+        super(url, { origin });
+        sockets.push(this);
+      }
+
+      override send(data: string) {
+        sent.push(JSON.parse(data));
+        super.send(data);
+      }
+    },
   };
 }
 
@@ -56,6 +73,7 @@ export async function connectClient(
   overrides: Partial<ConnectOptions> = {},
 ) {
   const browser = browserFetch();
+  const socket = browserWebSocket();
   const states: LinkState[] = [];
   const waiting: { status: Status; resolve: (state: LinkState) => void }[] = [];
   const keyStore = overrides.keyStore ?? memoryKeyStore();
@@ -65,7 +83,7 @@ export async function connectClient(
     hub: hub.origin,
     origin: ORIGIN,
     fetch: browser.fetch,
-    WebSocket: browserWebSocket(),
+    WebSocket: socket.WebSocket,
     reconnect: { initialMs: 10, maxMs: 40 },
     ...overrides,
     keyStore,
@@ -82,6 +100,7 @@ export async function connectClient(
   return {
     link,
     browser,
+    socket,
     keyStore,
     /** Every state so far, in order. */
     states,

@@ -33,6 +33,9 @@ export class HubError extends Error {
   }
 }
 
+/** What the client logs of an error. Its message may hold contents, so only the name goes out. */
+export const errorName = (error: unknown) => (error instanceof Error ? error.name : undefined);
+
 type Target = {
   request: Fetch;
   /** The hub's address, such as `http://127.0.0.1:44769`. */

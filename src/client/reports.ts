@@ -1,12 +1,18 @@
 import { buildCase, type Case } from "../fhir/build.ts";
-import { closeContext, openContext, parseUpdate } from "../fhir/events.ts";
+import {
+  closeContext,
+  openContext,
+  parseSyncError,
+  parseUpdate,
+  type SyncError,
+} from "../fhir/events.ts";
 import type { ReportStatus } from "../fhir/types.ts";
 import { EVENTS, type EventName } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { ContextEntry, CurrentContext, EventEnvelope } from "../protocol/messages.ts";
 import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
 import { statusForAction } from "../protocol/status.ts";
-import { HubError } from "./session.ts";
+import { errorName, HubError } from "./session.ts";
 import type { ReportStatusHandler, ReportTextHandler } from "./types.ts";
 
 /**
@@ -77,6 +83,7 @@ export function createReports({ connected, topic, publish, current, log }: Conne
 
   let textHandler: ReportTextHandler | undefined;
   let statusHandler: ReportStatusHandler | undefined;
+  let syncErrorHandler: ((error: SyncError) => void) | undefined;
   /** Updates are handled one at a time, in the order they arrived. */
   let queue = Promise.resolve();
   /** Whether the handler succeeded, for each update handled lately, by event id. */
@@ -120,7 +127,7 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       await step();
     } catch (error) {
       // The next connection reconciles again.
-      log({ what: "publish failed", name: error instanceof Error ? error.name : undefined });
+      log({ what: "publish failed", name: errorName(error) });
       return;
     } finally {
       reconciling = false;
@@ -243,6 +250,9 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     setStatusHandler(handler: ReportStatusHandler) {
       statusHandler = handler;
     },
+    setSyncErrorHandler(handler: (error: SyncError) => void) {
+      syncErrorHandler = handler;
+    },
 
     close(): Promise<void> {
       const closing = atHub;
@@ -264,12 +274,13 @@ export function createReports({ connected, topic, publish, current, log }: Conne
           // One update that fails here must not hold up the ones behind it.
           queue = queue
             .then(() => update(event, answer))
-            .catch((error: unknown) =>
-              log({ what: "update failed", name: error instanceof Error ? error.name : undefined }),
-            );
+            .catch((error: unknown) => log({ what: "update failed", name: errorName(error) }));
           return;
-        case EVENTS.syncError:
+        case EVENTS.syncError: {
+          const error = parseSyncError(event);
+          if (error) syncErrorHandler?.(error);
           return answer(200);
+        }
         // Received only: an event from another subscriber, or one this client does not know.
         default:
           return answer(202);

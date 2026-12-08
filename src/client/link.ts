@@ -13,7 +13,7 @@ import { parseCurrentContext, parseFrame } from "../protocol/parse.ts";
 import { indexedDbKeyStore, type StoredPairing } from "./keys.ts";
 import { loopbackFetch, loopbackPermission, Unreachable } from "./loopback.ts";
 import { createReports } from "./reports.ts";
-import { HubError, pair, type Session, startSession } from "./session.ts";
+import { errorName, HubError, pair, type Session, startSession } from "./session.ts";
 import type { ConnectOptions, Link, LinkState, Socket, StopReason } from "./types.ts";
 
 /** Ends an attempt to connect in a state that waits for the page. */
@@ -287,9 +287,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     });
     reports
       .resume()
-      .catch((error: unknown) =>
-        log({ what: "resume failed", name: error instanceof Error ? error.name : undefined }),
-      );
+      .catch((error: unknown) => log({ what: "resume failed", name: errorName(error) }));
   }
 
   /** Why the hub did not answer, as far as the browser's permission tells. */
@@ -309,7 +307,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
         resuming = false;
         setState(error.state);
       } else if (resuming) {
-        log({ what: "retry", name: error instanceof Error ? error.name : undefined });
+        log({ what: "retry", name: errorName(error) });
         timer = setTimeout(() => void attempt(false), delay);
         delay = Math.min(delay * 2, maxMs);
       } else if (error instanceof Unreachable) {
@@ -318,7 +316,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       } else {
         log({
           what: "error",
-          name: error instanceof Error ? error.name : undefined,
+          name: errorName(error),
           status: error instanceof HubError ? error.status : undefined,
         });
         setState({ status: "stopped", reason: "hub-error" });
@@ -361,6 +359,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     closeReport: () => reports.close(),
     onReportText: (handler) => reports.setTextHandler(handler),
     onReportStatus: (handler) => reports.setStatusHandler(handler),
+    onSyncError: (handler) => reports.setSyncErrorHandler(handler),
     async forgetPairing() {
       halt({ status: "pairing-needed" });
       await keyStore.delete(hub);
