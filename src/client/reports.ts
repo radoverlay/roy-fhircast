@@ -262,12 +262,16 @@ export function createReports(connection: Connection) {
    * very open event that this tab published. Nothing else is ever adopted.
    */
   function adopt(event: EventEnvelope): OpenReport | undefined {
-    if (atHub || wanted || event.id !== ownOpen.get()) return undefined;
+    if (atHub || event.id !== ownOpen.get()) return undefined;
     const resources = caseOf(event.event.context);
     if (!resources) return undefined;
     const report = { resources, openId: event.id, opened: deferred() };
+    if (!wanted) wanted = report;
+    // A page that opens its case on load wants the same report, and its open is on its way.
+    // Until the hub has that open, an update finds the report here.
+    else if (idOf(wanted) === resources.report.id) setAtHub(report);
+    else return undefined;
     remember(published, event.id, report);
-    wanted = report;
     // The resent open carries the version of the open, so the current one is asked for.
     queueMicrotask(() => {
       refresh(report).catch((error: unknown) =>

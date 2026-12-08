@@ -404,6 +404,7 @@ if (shown) {
 
 That open replaces what Roy held with what the subscriber has stored, and for the same report the hub keeps the content that Roy has shared since.
 A page that restores its case from the address does this without extra work.
+A draft or a sign that Roy sends before that open has reached it is still handled, because the client first takes back the report that the tab had open, as described next.
 
 A page that does not call `openReport` on load still gets its report back.
 The client keeps the id of its open event in the tab's `sessionStorage`, and takes the report back when the hub sends that event again after the reload.

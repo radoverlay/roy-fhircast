@@ -52,6 +52,42 @@ test("after a reload the page finds the report that it had open", async () => {
   expect(published().map((event) => event.event["hub.event"])).toEqual([EVENTS.close]);
 });
 
+test.each(["draft", "sign"] as const)(
+  "a %s that arrives before the open of the reloaded page is handled",
+  async (action) => {
+    const { hub, kept, first } = await tab();
+    first.link.disconnect();
+    // Roy sends the update as soon as the page is back, before the open that the page publishes.
+    const outcome = new Promise((resolve) => {
+      const stop = hub.observe((event) => {
+        if (event.type !== "connect") return;
+        stop();
+        setImmediate(() =>
+          resolve(action === "draft" ? hub.sendText("Befund drei") : hub.setStatus("sign")),
+        );
+      });
+    });
+
+    const { link } = await client({
+      ...kept,
+      interactive: false,
+      permission: async () => "prompt",
+    });
+    const handled: string[] = [];
+    link.onReportText((_, meta) => void handled.push(meta.reportId));
+    link.onReportStatus((_, meta) => void handled.push(meta.reportId));
+    // The page opens the case on screen at every load.
+    void link.openReport(CASE);
+    await link.connect();
+
+    expect(await outcome).toMatchObject({ result: "confirmed", status: 200 });
+    expect(handled).toEqual(["report-1"]);
+    // A draft leaves the report open, and a sign ends with the close.
+    const left = action === "draft" ? "report-1" : undefined;
+    await expect.poll(() => [link.report?.id, hub.report?.id]).toEqual([left, left]);
+  },
+);
+
 test("a tab never takes a report that it did not open itself", async () => {
   const { hub, kept, first } = await tab();
   first.link.disconnect();
