@@ -1,0 +1,74 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber ignores a frame it does not know, and only receives an unknown event",
+  "consumers": ["client", "page"],
+  "given": ["03-open-one-study"],
+  "steps": [
+    { "actor": "roy", "action": "send-frame", "frame": { "example": "a frame of no known kind" } },
+    { "actor": "hub", "frame": { "example": "a frame of no known kind" } },
+    {
+      "actor": "roy",
+      "action": "send-frame",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": "TEST-EVENT-UNKNOWN",
+        "event": { "hub.topic": { "$var": "topic" }, "hub.event": "Example-unknown", "context": [] }
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": "TEST-EVENT-UNKNOWN",
+        "event": { "hub.topic": { "$var": "topic" }, "hub.event": "Example-unknown", "context": [] }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": "TEST-EVENT-UNKNOWN", "status": 202 } },
+    { "actor": "roy", "action": "send-text", "text": { "$fixture": "texts.draft-1" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "draftId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "version" },
+          "context.priorVersionId": { "$var": "openVersion" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-1" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "succeed" },
+      "frame": { "id": { "$var": "draftId" }, "status": 200 }
+    },
+    { "actor": "roy", "sees": "confirmed", "event": { "$var": "draftId" } }
+  ]
+}
