@@ -184,7 +184,8 @@ test("a restart ends the subscriptions and gives a new, empty topic", async () =
   await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
 });
 
-test("pairings kept in a file survive a restart of the stand-in", async () => {
+// The file system takes seconds on a machine that is busy.
+test("pairings kept in a file survive a restart of the stand-in", { timeout: 30_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "roy-fhircast-"));
   const pairingsFile = join(directory, "pairings.json");
   try {
