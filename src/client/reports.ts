@@ -17,9 +17,20 @@ import type { ReportStatusHandler, ReportTextHandler } from "./types.ts";
 
 /**
  * Thrown by a handler to refuse an update, which the client answers with 409.
- * Any other error is a failure, answered with 500.
+ * Its message goes to Roy and is shown to the user there, so it holds no more patient data than
+ * the user needs.
  */
 export class Refusal extends Error {}
+
+/**
+ * Thrown by a handler when the update failed for a reason that Roy's user should read, which
+ * the client answers with 500. Its message goes to Roy, as a `Refusal`'s does.
+ * Any other error is answered with 500 too, and its message stays in the page.
+ */
+export class Failure extends Error {}
+
+/** What Roy is told when a handler throws an error that was not made for it. */
+const FAILED = "The subscriber failed.";
 
 type Deferred = { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void };
 
@@ -189,8 +200,10 @@ export function createReports({ connected, topic, publish, current, log }: Conne
       await run();
     } catch (error) {
       remember(handled, event.id, false);
-      const message = error instanceof Error ? error.message : undefined;
-      return answer(error instanceof Refusal ? 409 : 500, message);
+      // An error from the page's backend may hold patient data, so only the two errors that
+      // were made for Roy carry their message across.
+      if (error instanceof Refusal) return answer(409, error.message);
+      return answer(500, error instanceof Failure ? error.message : FAILED);
     }
     remember(handled, event.id, true);
     // The subscriber has now stored this much, which a later open or close carries.

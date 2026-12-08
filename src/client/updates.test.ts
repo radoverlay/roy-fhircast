@@ -5,7 +5,7 @@ import type { Hub } from "../hub/hub.ts";
 import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { ACTION_STATUS, type StatusAction } from "../protocol/status.ts";
-import { Refusal } from "./reports.ts";
+import { Failure, Refusal } from "./reports.ts";
 import { CASE, gate, openReport, useHub } from "./testing.ts";
 import type { StatusMeta, UpdateMeta } from "./types.ts";
 
@@ -55,7 +55,7 @@ test("without a handler a draft is only received, and a status change fails", as
 test("a draft handler that throws fails or refuses the draft, with its message", async () => {
   const { hub, link } = await opened();
   link.onReportText(() => {
-    throw new Error("The report could not be stored.");
+    throw new Failure("The report could not be stored.");
   });
   expect(await hub.sendText("Befund")).toMatchObject({
     result: "failed",
@@ -71,6 +71,18 @@ test("a draft handler that throws fails or refuses the draft, with its message",
     reason: "The report is locked by another user.",
   });
   expect(link.report?.status).toBe("registered");
+});
+
+test("the message of any other error stays in the page", async () => {
+  const { hub, link, socket } = await opened();
+  link.onReportText(() => {
+    throw new Error("Could not save the report of Test Patient.");
+  });
+  link.onReportStatus(() => Promise.reject(new TypeError("TEST-0001 is not a function")));
+  const generic = { result: "failed", status: 500, reason: "The subscriber failed." };
+  expect(await hub.sendText("Befund")).toMatchObject(generic);
+  expect(await hub.setStatus("sign")).toMatchObject(generic);
+  expect(JSON.stringify(socket.sent)).not.toMatch(/Test Patient|TEST-0001/);
 });
 
 test("two drafts in quick succession are stored one after the other", async () => {
@@ -136,7 +148,7 @@ test("a status change that fails keeps the case open, and a retry runs it again"
   let working = false;
   link.onReportStatus(async (_, { eventId }) => {
     ids.push(eventId);
-    if (!working) throw new Error("The signing service is not available.");
+    if (!working) throw new Failure("The signing service is not available.");
   });
   const observed = watch(hub);
   const failed = await hub.setStatus("sign", "Befund");

@@ -40,6 +40,9 @@ type Options = {
   onAnswer: (answer: AnswerFrame) => void;
 };
 
+/** A reason is a short line for a person, so a longer one is cut. */
+const MAX_MESSAGE_LENGTH = 500;
+
 /** The subscriptions of a topic: their sockets, deliveries and answers. */
 export function createSubscribers(options: Options) {
   const { answerTimeoutMs, topicId, log, emit, tap, onAnswer } = options;
@@ -90,8 +93,8 @@ export function createSubscribers(options: Options) {
     }
   }
 
-  function answered(subscriber: Subscriber, answer: AnswerFrame) {
-    const { id, status, message } = answer;
+  function answered(subscriber: Subscriber, { id, status, message: sent }: AnswerFrame) {
+    const message = sent?.slice(0, MAX_MESSAGE_LENGTH);
     const delivery = subscriber.unanswered.get(id);
     if (!delivery) return;
     clearTimeout(delivery.timer);
@@ -106,7 +109,7 @@ export function createSubscribers(options: Options) {
       ...(message !== undefined && { message }),
       subscriber: subscriber.info,
     });
-    onAnswer(answer);
+    onAnswer({ id, status, ...(message !== undefined && { message }) });
     if (!isSuccess(status)) {
       const diagnostics = message ?? `The subscriber answered with status ${status}.`;
       fail(subscriber, { diagnostics }, id, name);

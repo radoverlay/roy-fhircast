@@ -2,7 +2,7 @@
 // puts on the wire is checked against the scenario's subscriber steps.
 
 import { expect, test } from "vitest";
-import { Refusal } from "../client/reports.ts";
+import { Failure, Refusal } from "../client/reports.ts";
 import { connectClient, type TestClient } from "../client/testing.ts";
 import type { Hub } from "../hub/hub.ts";
 import { ORIGIN } from "../hub/testing.ts";
@@ -32,7 +32,7 @@ function clientPage(hub: Hub) {
     const call = await calls.take(WAITS.timeoutMs);
     if (!call) throw new Divergence("the client did not call the page's handler");
     if (intent.do === "succeed") call.resolve();
-    else if (intent.do === "fail") call.reject(new Error(intent.message));
+    else if (intent.do === "fail") call.reject(new Failure(intent.message));
     else if (intent.do === "refuse") call.reject(new Refusal(intent.message));
   }
 

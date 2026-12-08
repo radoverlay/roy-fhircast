@@ -172,6 +172,16 @@ test("a failed update tells Roy alone, with no syncerror", async () => {
   expect(other.frames).toEqual([]);
 });
 
+test("a reason longer than a short line is cut", async () => {
+  await start();
+  const subscriber = await connect(hub, worklist);
+  await publish(hub, subscriber.session, openEvent());
+  subscriber.answer((await subscriber.event()).id);
+  const outcome = hub.sendText("Befund");
+  subscriber.answer((await subscriber.event()).id, 500, "x".repeat(2000));
+  expect(await outcome).toMatchObject({ result: "failed", reason: "x".repeat(500) });
+});
+
 test("a lost socket tells the other subscribers, naming only the subscriber", async () => {
   await start();
   const lost = await connect(hub, worklist);

@@ -4,6 +4,7 @@
 import {
   type Case,
   connect,
+  Failure,
   type LinkState,
   Refusal,
   type ReportStatus,
@@ -40,7 +41,7 @@ async function outcome(of: "save" | "sign") {
   const mode = chosen(of) === "ask" ? await decided() : chosen(of);
   // The client tells Roy the reason, and Roy shows it, so it holds no patient data.
   if (mode === "refuse") throw new Refusal(chosen("reason"));
-  if (mode === "fail") throw new Error(chosen("reason"));
+  if (mode === "fail") throw new Failure(chosen("reason"));
 }
 
 /** What each action leaves stored, as the status that the next open of the report carries. */

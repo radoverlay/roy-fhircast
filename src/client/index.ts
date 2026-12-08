@@ -9,7 +9,7 @@ export type { StatusAction } from "../protocol/status.ts";
 export { indexedDbKeyStore, type KeyStore, memoryKeyStore, type StoredPairing } from "./keys.ts";
 export { connect } from "./link.ts";
 export type { Fetch, LoopbackPermission } from "./loopback.ts";
-export { Refusal } from "./reports.ts";
+export { Failure, Refusal } from "./reports.ts";
 export { HubError } from "./session.ts";
 export type {
   ConnectOptions,

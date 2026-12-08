@@ -17,7 +17,7 @@ function reachable(entry: URL, found = new Set<string>()) {
 
 test("the entry file exports what a subscriber's page needs", () => {
   expect(new Set(Object.keys(client))).toEqual(
-    new Set(["connect", "Refusal", "HubError", "indexedDbKeyStore", "memoryKeyStore"]),
+    new Set(["connect", "Failure", "Refusal", "HubError", "indexedDbKeyStore", "memoryKeyStore"]),
   );
 });
 

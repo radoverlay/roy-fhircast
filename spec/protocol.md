@@ -246,8 +246,13 @@ Send `status` as a number, and accept a number or a string.
 Any 2xx is success and anything else is a failure.
 
 An answer with a failure status may carry `message`, a short reason for a person.
-It holds no patient data.
 `message` is an addition to FHIRcast.
+
+Roy shows `message` to its user, so it must be written for that user and carry no more patient data than the user needs to act on it.
+A subscriber sends only a reason that its own code chose for this purpose.
+An error it did not expect, such as one from its backend, may hold patient data, so the subscriber answers 500 with a fixed text in its place.
+The client does this: it forwards the message of its `Refusal` and `Failure` errors, and answers any other error from the page with 500 and `"The subscriber failed."`.
+The hub cuts a `message` longer than 500 characters.
 
 ```json
 {
