@@ -124,7 +124,8 @@ export type ConnectOptions = {
   /** Defaults to IndexedDB. */
   keyStore?: KeyStore;
   /**
-   * Remembers across a reload which open event this tab published. It holds an event id only.
+   * Remembers across a reload which window this is to the hub, and which open event it
+   * published. It holds a random identifier and an event id, and nothing else.
    * Defaults to `sessionStorage`, which each tab has for itself.
    */
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;

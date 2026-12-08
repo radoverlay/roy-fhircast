@@ -41,12 +41,17 @@ export type Configuration = {
   capabilities?: { supportsGetCurrentContext?: boolean };
 };
 
-/** Sent form-encoded. `hub.events` is the event names joined by commas. */
+/**
+ * Sent form-encoded. `hub.events` is the event names joined by commas.
+ * The `roy.` fields are this link's own.
+ */
 export type SubscribeRequest = {
   "hub.channel.type": "websocket";
   "hub.mode": "subscribe";
   "hub.topic": string;
   "hub.events": string;
+  /** Identifies the window that subscribes, which may replace its own earlier subscription. */
+  "roy.window"?: string;
 };
 
 export type SubscribeResponse = { "hub.channel.endpoint": string };
