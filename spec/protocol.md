@@ -97,7 +97,8 @@ On every page load.
 A pairing belongs to the origin that made it.
 To any other origin its `pairingId` is unknown.
 
-A `hubNonce` works once, and the hub answers 401 to one it did not issue or has already confirmed.
+A `hubNonce` works once, and for 60 seconds.
+The hub answers 401 to one it did not issue, has already confirmed, or issued more than 60 seconds ago.
 A confirm that fails spends the nonce too.
 The client then starts the session again from step 1.
 
@@ -124,7 +125,8 @@ This document is version 0.
 
 ### Proofs
 
-Each nonce is 32 random bytes as base64url without padding.
+Each nonce is 32 random bytes as base64url without padding, which is 43 characters.
+The hub answers 400 to a `clientNonce` of any other shape, so that no nonce can hold the `\n` that separates the parts of a proof.
 A proof is an HMAC-SHA-256 under the pairing secret, as base64url without padding.
 Its input is the UTF-8 bytes of four parts joined by a single `\n`.
 

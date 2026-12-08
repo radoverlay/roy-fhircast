@@ -106,8 +106,12 @@ test("an unknown pairing, or one from another origin, answers 401", async () => 
   await start();
   const { pairingId } = await pair(hub);
   const status = async (id: string, origin?: string) =>
-    (await request(hub, PATHS.session, { origin, json: { pairingId: id, clientNonce: "nonce" } }))
-      .status;
+    (
+      await request(hub, PATHS.session, {
+        origin,
+        json: { pairingId: id, clientNonce: randomToken() },
+      })
+    ).status;
   expect(await status(pairingId)).toBe(200);
   expect(await status("unknown")).toBe(401);
   expect(await status(pairingId, "http://localhost:9999")).toBe(401);
@@ -130,6 +134,23 @@ test("a hub nonce works once, and only if the hub issued it", async () => {
   expect(await confirmStatus(confirm)).toBe(200);
   expect(await confirmStatus(confirm)).toBe(401);
   expect(await confirmStatus({ ...(await begin(pairing)), hubNonce: randomToken() })).toBe(401);
+});
+
+test("a client nonce must be 32 bytes as base64url", async () => {
+  await start();
+  const { pairingId } = await pair(hub);
+  const status = async (clientNonce: string) =>
+    (await request(hub, PATHS.session, { json: { pairingId, clientNonce } })).status;
+  expect(await status("nonce")).toBe(400);
+  expect(await status(`${randomToken().slice(0, 41)}\n\n`)).toBe(400);
+  expect(await status(randomToken())).toBe(200);
+});
+
+test("a hub nonce that is not confirmed in time stops working", async () => {
+  await start({ pendingLifetimeMs: 20 });
+  const confirm = await begin(await pair(hub));
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(await confirmStatus(confirm)).toBe(401);
 });
 
 test("a confirm must name the pairing its nonce was issued to", async () => {

@@ -2,6 +2,7 @@ import { PROTOCOL_VERSION } from "../protocol/constants.ts";
 import type { App, SessionConfirmResponse, User } from "../protocol/messages.ts";
 import { isObject } from "../protocol/parse.ts";
 import { hubProof, importSecret, randomToken, verifyClientProof } from "../protocol/proof.ts";
+import { createExpiring } from "./expiring.ts";
 import type { Reply } from "./http.ts";
 import type { PairingStore } from "./pairings.ts";
 
@@ -23,6 +24,8 @@ type Options = {
   policy: PairingPolicy;
   pairingTimeoutMs: number;
   tokenLifetimeSeconds: number;
+  /** How long a hub nonce waits for its confirmation. */
+  pendingLifetimeMs: number;
   /** The part of the session answer that describes the hub and Roy. */
   describe: () => Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "user" | "app">;
 };
@@ -35,10 +38,15 @@ function isUser(value: unknown): value is User {
   return isObject(value) && typeof value.name === "string" && typeof value.email === "string";
 }
 
+/** A nonce as the spec has it: 32 bytes as base64url without padding. */
+const NONCE = /^[A-Za-z0-9_-]{43}$/;
+
 /** Pairing, the session exchange and the bearer tokens it issues. */
 export function createSessions(options: Options) {
   const { pairings, tokenLifetimeSeconds } = options;
-  const nonces = new Map<string, { pairingId: string; clientNonce: string }>();
+  const nonces = createExpiring<{ pairingId: string; clientNonce: string }>(
+    options.pendingLifetimeMs,
+  );
   const tokens = new Map<string, Session>();
   let wrongHubProof = false;
 
@@ -80,7 +88,9 @@ export function createSessions(options: Options) {
       if (
         !isObject(body) ||
         typeof body.pairingId !== "string" ||
-        typeof body.clientNonce !== "string"
+        typeof body.clientNonce !== "string" ||
+        // A nonce of another shape could hold the separator of the proof input.
+        !NONCE.test(body.clientNonce)
       ) {
         return { status: 400 };
       }
@@ -107,9 +117,8 @@ export function createSessions(options: Options) {
         return { status: 400 };
       }
       const { pairingId, hubNonce, clientProof, user } = body;
-      const nonce = nonces.get(hubNonce);
       // A nonce works once, whether or not the proof verifies.
-      nonces.delete(hubNonce);
+      const nonce = nonces.take(hubNonce);
       const pairing = pairingFor(pairingId, origin);
       if (!pairing || nonce?.pairingId !== pairingId) return { status: 401 };
       const key = await importSecret(pairing.secret);
