@@ -1,4 +1,4 @@
-import { reportText, updatedReport } from "../fhir/events.ts";
+import { referencedId, reportText, updatedReport } from "../fhir/events.ts";
 import type { Bundle, Resource } from "../fhir/types.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import type { ContextEntry, CurrentContext, EventEnvelope } from "../protocol/messages.ts";
@@ -41,11 +41,6 @@ function caseResources(context: ContextEntry[]) {
     return resource?.resourceType === resourceType && hasId(resource) ? resource : undefined;
   });
   return report && patient && study ? { report, patient } : undefined;
-}
-
-function referencedId(context: ContextEntry[], key: string) {
-  const reference = contextEntries(context, key)[0]?.reference?.reference;
-  return typeof reference === "string" ? reference.split("/").at(-1) : undefined;
 }
 
 function withVersions(envelope: EventEnvelope, versionId: string, priorVersionId?: string) {

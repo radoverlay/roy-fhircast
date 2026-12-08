@@ -1,12 +1,8 @@
 // Checks a value against the part of JSON Schema that scenarios/scenario.schema.json uses.
 
-type Json = Record<string, unknown>;
+import { isObject } from "../protocol/parse.ts";
 
 const ANNOTATIONS = new Set(["$schema", "$defs", "title", "description"]);
-
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function hasType(value: unknown, type: unknown) {
   if (type === "object") return isObject(value);

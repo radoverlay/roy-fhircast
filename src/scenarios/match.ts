@@ -1,6 +1,7 @@
 // The matcher vocabulary of the scenario files, as scenarios/README.md defines it.
 
 import { createHmac, randomBytes } from "node:crypto";
+import { isObject } from "../protocol/parse.ts";
 
 /** JSON from a scenario file: a literal, or an object with a `$` key, which is a matcher. */
 export type Pattern = unknown;
@@ -19,10 +20,6 @@ type Json = Record<string, unknown>;
 
 /** The scenario file itself is wrong, as when it uses a variable that nothing has set. */
 export class ScenarioError extends Error {}
-
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function kind(value: unknown) {
   if (value === null) return "null";

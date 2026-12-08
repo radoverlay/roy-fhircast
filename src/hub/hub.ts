@@ -3,19 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { WebSocketServer } from "ws";
 import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
 import type { App, Configuration, EventEnvelope, User } from "../protocol/messages.ts";
-import { knownEvent, parseFrame } from "../protocol/parse.ts";
-import {
-  BodyTooLarge,
-  MAX_BODY_BYTES,
-  originAllowed,
-  parseJson,
-  readBody,
-  type Reply,
-  send,
-} from "./http.ts";
+import { knownEvent, parseFrame, parseJson } from "../protocol/parse.ts";
+import { MAX_BODY_BYTES, originAllowed, readBody, type Reply, send } from "./http.ts";
 import { createPairingStore } from "./pairings.ts";
 import { createRoy } from "./roy.ts";
-import { createSessions, type PairingPolicy, type Session } from "./sessions.ts";
+import { bearerOf, createSessions, type PairingPolicy, type Session } from "./sessions.ts";
 import { createSubscribers } from "./subscribers.ts";
 import { createTopic } from "./topic.ts";
 import type { LogEntry } from "../protocol/log.ts";
@@ -224,13 +216,10 @@ export async function startHub(options: HubOptions = {}) {
       response.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
       return finish({ status: 204 });
     }
-    const body = await readBody(request).catch((error: unknown) => {
-      if (error instanceof BodyTooLarge) return undefined;
-      throw error;
-    });
+    const body = await readBody(request);
     if (body === undefined) return finish({ status: 413 });
     const reply = route(request, pathname, from, body);
-    const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    const token = bearerOf(request.headers.authorization);
     const method = request.method ?? "";
     tap({ kind: "request", method, path: pathname, origin: from, token, body, reply });
     return finish(await reply);

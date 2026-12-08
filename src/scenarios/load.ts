@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isObject } from "../protocol/parse.ts";
 import type { Consumer, Fixtures, Scenario, Step, StepBody } from "./types.ts";
 
 type Json = Record<string, unknown>;
@@ -14,10 +15,6 @@ export type ScenarioFile = {
 
 const DIRECTORY = fileURLToPath(new URL("../../scenarios/", import.meta.url));
 const SCENARIO_FILE = /^(\d\d-.+)\.json$/;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** The fixture at the path of a `{ "$fixture": path }`, with the object's other keys over it. */
 function fill({ $fixture: path, ...rest }: Json, fixtures: unknown): unknown {

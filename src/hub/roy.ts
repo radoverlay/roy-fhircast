@@ -3,6 +3,7 @@ import { EVENTS } from "../protocol/constants.ts";
 import type { AnswerFrame, EventEnvelope } from "../protocol/messages.ts";
 import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
 import type { Action, StatusAction } from "../protocol/status.ts";
+import { reasonFor } from "./subscribers.ts";
 import type { Topic } from "./topic.ts";
 import type { HubEvent, Outcome, ReportState } from "./types.ts";
 
@@ -148,14 +149,14 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       return publish(statusChange);
     },
 
-    answered({ id, status, message }: AnswerFrame) {
+    answered(answer: AnswerFrame) {
+      const { id, status } = answer;
       const update = updates.get(id);
       if (!update) return;
       update.awaited--;
       if (!isSuccess(status)) {
         // A subscriber without the report answers 202, so an error comes from one that has it.
-        const reason = message ?? `The subscriber answered with status ${status}.`;
-        settle(update, { eventId: id, result: "failed", reason, status });
+        settle(update, { eventId: id, result: "failed", reason: reasonFor(answer), status });
       } else if (status !== 202) {
         settle(update, { eventId: id, result: "confirmed", by: "answer", status });
       } else if (update.awaited <= 0) {

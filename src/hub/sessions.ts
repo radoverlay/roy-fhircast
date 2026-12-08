@@ -30,6 +30,9 @@ type Options = {
   describe: () => Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "user" | "app">;
 };
 
+/** The token of an `Authorization` header. */
+export const bearerOf = (header: string | undefined) => header?.match(/^Bearer (.+)$/)?.[1];
+
 /** A nonce as the spec has it: 32 bytes as base64url without padding. */
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -138,7 +141,7 @@ export function createSessions(options: Options) {
      * A token works only from the origin that obtained it.
      */
     authorize(header: string | undefined, origin: string): Session | undefined {
-      const session = tokens.get(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
+      const session = tokens.get(bearerOf(header) ?? "");
       return session?.origin === origin ? session : undefined;
     },
 

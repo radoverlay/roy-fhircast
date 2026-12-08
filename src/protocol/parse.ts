@@ -73,14 +73,18 @@ export function knownEvent(name: string): EventName | undefined {
   return Object.values(EVENTS).find((known) => known.toLowerCase() === name.toLowerCase());
 }
 
-/** Classifies one WebSocket message, from either side. */
-export function parseFrame(data: string): Frame | undefined {
-  let value: unknown;
+/** Undefined for text that is not JSON. */
+export function parseJson(text: string): unknown {
   try {
-    value = JSON.parse(data);
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+}
+
+/** Classifies one WebSocket message, from either side. */
+export function parseFrame(data: string): Frame | undefined {
+  const value = parseJson(data);
   if (!isObject(value)) return undefined;
   if (isSubscriptionFrame(value, "subscribe")) return { kind: "confirmation", frame: value };
   if (isSubscriptionFrame(value, "denied")) return { kind: "denial", frame: value };

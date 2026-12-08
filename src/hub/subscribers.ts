@@ -43,6 +43,10 @@ type Options = {
 /** A reason is a short line for a person, so a longer one is cut. */
 const MAX_MESSAGE_LENGTH = 500;
 
+/** Why an update or an event failed: the subscriber's own reason, or else its status. */
+export const reasonFor = ({ status, message }: AnswerFrame) =>
+  message ?? `The subscriber answered with status ${status}.`;
+
 /** The subscriptions of a topic: their sockets, deliveries and answers. */
 export function createSubscribers(options: Options) {
   const { answerTimeoutMs, topicId, log, emit, tap, onAnswer } = options;
@@ -113,8 +117,7 @@ export function createSubscribers(options: Options) {
     });
     onAnswer({ id, status, ...(message !== undefined && { message }) });
     if (!isSuccess(status)) {
-      const diagnostics = message ?? `The subscriber answered with status ${status}.`;
-      fail(subscriber, { diagnostics }, id, name);
+      fail(subscriber, { diagnostics: reasonFor({ id, status, message }) }, id, name);
     }
   }
 

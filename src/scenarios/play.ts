@@ -1,15 +1,10 @@
 import { WebSocket } from "ws";
+import { parseJson } from "../protocol/parse.ts";
 import { type Bindings, fillPath, make, match } from "./match.ts";
 import { createQueue, Divergence, sleep, type Waits, type Wire, within } from "./run.ts";
 
 /** Parses a frame, and gives a frame that is not JSON as its text. */
-export function parseData(data: string): unknown {
-  try {
-    return JSON.parse(data);
-  } catch {
-    return data;
-  }
-}
+export const parseData = (data: string) => parseJson(data) ?? data;
 
 /** What the runner holds for one subscriber. */
 const connect = () => ({

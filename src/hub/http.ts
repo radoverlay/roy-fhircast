@@ -12,27 +12,15 @@ export function originAllowed(origin: string, listed: string[]) {
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
-export class BodyTooLarge extends Error {}
-
-/** The request body as text. A body over the limit is read to its end, and not kept. */
-export async function readBody(request: IncomingMessage): Promise<string> {
+/** The request body as text, or undefined for one over the limit, which is read to its end. */
+export async function readBody(request: IncomingMessage): Promise<string | undefined> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
     if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
-  if (size > MAX_BODY_BYTES) throw new BodyTooLarge();
-  return Buffer.concat(chunks).toString();
-}
-
-/** Undefined for a body that is not JSON. */
-export function parseJson(body: string): unknown {
-  try {
-    return JSON.parse(body);
-  } catch {
-    return undefined;
-  }
+  return size > MAX_BODY_BYTES ? undefined : Buffer.concat(chunks).toString();
 }
 
 export function send(response: ServerResponse, { status, body }: Reply) {

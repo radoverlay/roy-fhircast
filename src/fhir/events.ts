@@ -192,6 +192,12 @@ export function updatedReport(bundle: unknown, reportId: string) {
   return undefined;
 }
 
+/** The id that the reference under a context key names, as in `DiagnosticReport/report-1`. */
+export function referencedId(context: ContextEntry[], key: string) {
+  const reference = contextEntries(context, key)[0]?.reference?.reference;
+  return typeof reference === "string" ? reference.split("/").at(-1) : undefined;
+}
+
 /** Reads a received update, or gives undefined when it is not one this link understands. */
 export function parseUpdate({ event }: EventEnvelope): ReportUpdate | undefined {
   if (knownEvent(event["hub.event"]) !== EVENTS.update) return undefined;
@@ -199,8 +205,7 @@ export function parseUpdate({ event }: EventEnvelope): ReportUpdate | undefined 
   const priorVersionId = event["context.priorVersionId"];
   if (typeof versionId !== "string" || typeof priorVersionId !== "string") return undefined;
 
-  const reference = contextEntries(event.context, "report")[0]?.reference?.reference;
-  const reportId = typeof reference === "string" ? reference.split("/").at(-1) : undefined;
+  const reportId = referencedId(event.context, "report");
   if (!reportId) return undefined;
 
   const report = updatedReport(contextEntries(event.context, "updates")[0]?.resource, reportId);
