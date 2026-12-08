@@ -48,7 +48,7 @@ export function statusEventOf(report: Record<string, unknown>): string | undefin
   return isObject(named) && typeof named.valueString === "string" ? named.valueString : undefined;
 }
 
-export type UpdateFacts = {
+type UpdateFacts = {
   reportId: string;
   /** The `id` of the `Patient` resource in the open context. */
   patientId: string;
@@ -153,7 +153,7 @@ export function buildEvent(
   };
 }
 
-export type ReportUpdate = {
+type ReportUpdate = {
   reportId: string;
   action: Action;
   text?: string;

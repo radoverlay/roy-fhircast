@@ -1,5 +1,4 @@
 export const HUB_ORIGIN = "http://127.0.0.1:44769";
-export const HUB_URL = `${HUB_ORIGIN}/hub`;
 export const PROTOCOL_VERSION = 0;
 
 export const PATHS = {

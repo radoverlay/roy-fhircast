@@ -39,7 +39,7 @@ export type Roy = {
   sees(step: SeesStep): Promise<void>;
 };
 
-export type Run = {
+type Run = {
   wire: Wire;
   roy: Roy;
   /** Makes the page do what a step intends. Left out when the runner itself is the subscriber. */

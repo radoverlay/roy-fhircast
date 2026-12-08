@@ -6,7 +6,7 @@ import type { Consumer, Fixtures, Scenario, Step, StepBody } from "./types.ts";
 type Json = Record<string, unknown>;
 
 /** A scenario as its file holds it, with the fixtures filled in. */
-export type ScenarioFile = {
+type ScenarioFile = {
   title: string;
   consumers?: Consumer[];
   given?: string[];

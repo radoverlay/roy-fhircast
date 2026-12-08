@@ -35,7 +35,7 @@ export function browserFetch(origin = ORIGIN): BrowserFetch {
 }
 
 /** A `WebSocket` that sends the `Origin` header a browser would send, and a view of its frames. */
-export function browserWebSocket(origin = ORIGIN) {
+function browserWebSocket(origin = ORIGIN) {
   const sockets: WebSocket[] = [];
   const sent: unknown[] = [];
   return {

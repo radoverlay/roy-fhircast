@@ -18,7 +18,7 @@ export type OpenReport = {
 };
 
 /** The answer to a publish request, and the event to broadcast when it is accepted. */
-export type Verdict = { status: 202 | 400 | 409; broadcast?: EventEnvelope };
+type Verdict = { status: 202 | 400 | 409; broadcast?: EventEnvelope };
 
 export type Topic = ReturnType<typeof createTopic>;
 

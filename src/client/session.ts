@@ -50,7 +50,7 @@ async function post(target: Target, path: string, body: unknown): Promise<Respon
   });
 }
 
-export type PairingRefusal = "pairing-denied" | "pairing-timed-out" | "no-shared-version";
+type PairingRefusal = "pairing-denied" | "pairing-timed-out" | "no-shared-version";
 
 /** Asks Roy for a pairing. The request stays open until the user decides at Roy's prompt. */
 export async function pair(target: Target, client: App): Promise<StoredPairing | PairingRefusal> {
@@ -64,7 +64,7 @@ export async function pair(target: Target, client: App): Promise<StoredPairing |
   return { pairingId, key: await importSecret(secret) };
 }
 
-export type SessionRefusal = "unknown-pairing" | "wrong-hub-proof" | "no-shared-version";
+type SessionRefusal = "unknown-pairing" | "wrong-hub-proof" | "no-shared-version";
 
 /**
  * Runs the session exchange under a pairing.

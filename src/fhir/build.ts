@@ -67,7 +67,7 @@ export type CaseResources = {
 // Resource ids other than the report's are local to the report's context.
 const PATIENT_ID = "patient-1";
 
-export function referenceTo({ resourceType, id }: Resource): Reference {
+function referenceTo({ resourceType, id }: Resource): Reference {
   return { reference: `${resourceType}/${id}` };
 }
 
@@ -75,7 +75,7 @@ function typedIdentifier(code: string, value: string): Identifier {
   return { type: { coding: [{ system: IDENTIFIER_TYPE_SYSTEM, code }] }, value };
 }
 
-export function buildPatient(facts: PatientFacts): Patient {
+function buildPatient(facts: PatientFacts): Patient {
   return {
     resourceType: "Patient",
     id: PATIENT_ID,
@@ -86,7 +86,7 @@ export function buildPatient(facts: PatientFacts): Patient {
   };
 }
 
-export function buildImagingStudies(studies: StudyFacts[], patient: Patient): ImagingStudy[] {
+function buildImagingStudies(studies: StudyFacts[], patient: Patient): ImagingStudy[] {
   return studies.map((facts, index) => ({
     resourceType: "ImagingStudy",
     id: `study-${index + 1}`,
@@ -130,7 +130,7 @@ export function reportCore(id: string, status: ReportStatus, patient: Reference)
   } satisfies DiagnosticReport;
 }
 
-export function buildDiagnosticReport(
+function buildDiagnosticReport(
   facts: ReportFacts,
   patient: Patient,
   studies: ImagingStudy[],
