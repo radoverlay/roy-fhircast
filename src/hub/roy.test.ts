@@ -25,7 +25,7 @@ let opened: string | undefined;
 
 /** Starts a hub with one subscriber that has a report open. */
 async function start(options: HubOptions = {}) {
-  hub = await startHub({ port: 0, answerTimeoutMs: 2000, ...options });
+  hub = await startHub({ port: 0, ...options });
   subscriber = await connect(hub);
   const observed = watch(hub);
   await publish(

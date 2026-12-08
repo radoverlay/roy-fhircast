@@ -23,7 +23,7 @@ import type { WireMessage } from "./types.ts";
 let hub: Hub;
 
 async function start(options: HubOptions = {}) {
-  hub = await startHub({ port: 0, answerTimeoutMs: 2000, ...options });
+  hub = await startHub({ port: 0, ...options });
   return hub;
 }
 

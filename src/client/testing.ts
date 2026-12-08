@@ -143,7 +143,7 @@ export function useHub() {
   /** Starts the hub of this test, after closing any earlier one. */
   async function start(options: HubOptions = {}) {
     await hub?.close();
-    hub = await startHub({ port: 0, pairingTimeoutMs: 30, answerTimeoutMs: 2000, ...options });
+    hub = await startHub({ port: 0, pairingTimeoutMs: 30, ...options });
     return hub;
   }
 

@@ -327,8 +327,14 @@ export async function startHub(options: HubOptions = {}) {
         sessions.forget(pairingId);
         subscribers.end("The pairing was forgotten.", pairingId);
       },
-      /** Roy's wait for an answer ends now, so every pending update is not confirmed. */
-      expireAnswers: () => roy.expire(),
+      /**
+       * The time for an answer ends now: every pending update is not confirmed, and every
+       * delivery that waits for an answer is unanswered.
+       */
+      expireAnswers: () => {
+        roy.expire();
+        subscribers.expire();
+      },
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
       /** Sends every subscriber a frame of the caller's making, to test what it tolerates. */

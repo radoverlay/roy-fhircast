@@ -9,7 +9,7 @@ import type { HubEvent } from "./types.ts";
 let hub: Hub;
 
 async function start(options: HubOptions = {}) {
-  hub = await startHub({ port: 0, answerTimeoutMs: 40, ...options });
+  hub = await startHub({ port: 0, ...options });
   return hub;
 }
 

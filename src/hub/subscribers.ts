@@ -24,8 +24,8 @@ type Subscription = {
 type Subscriber = Subscription & {
   socket: WebSocket;
   wanted: Set<string>;
-  /** Events delivered and not yet answered, by id. One stays here after its timeout. */
-  unanswered: Map<string, { name: string; timer: ReturnType<typeof setTimeout> }>;
+  /** Events delivered and not yet answered, by id. One stays here after its time is up. */
+  unanswered: Map<string, { name: string; timer?: ReturnType<typeof setTimeout> }>;
 };
 
 type Options = {
@@ -69,11 +69,7 @@ export function createSubscribers(options: Options) {
     if (drop) dropOnNextEvent = false;
     for (const subscriber of wanting) {
       clearTimeout(subscriber.unanswered.get(id)?.timer);
-      const timer = setTimeout(() => {
-        log({ what: "unanswered", name, id });
-        emit({ type: "unanswered", eventId: id, eventName: name, subscriber: subscriber.info });
-        fail(subscriber, { diagnostics: "The subscriber did not answer in time." }, id, name);
-      }, answerTimeoutMs);
+      const timer = setTimeout(() => timeUp(subscriber, id), answerTimeoutMs);
       subscriber.unanswered.set(id, { name, timer });
       log({ what: "sent", name, id });
       write(subscriber, envelope, () => {
@@ -83,6 +79,18 @@ export function createSubscribers(options: Options) {
       });
     }
     return wanting.length;
+  }
+
+  /** The time for an answer to this delivery is up, which is reported once. */
+  function timeUp(subscriber: Subscriber, id: string) {
+    const delivery = subscriber.unanswered.get(id);
+    if (!delivery?.timer) return;
+    clearTimeout(delivery.timer);
+    delivery.timer = undefined;
+    const { name } = delivery;
+    log({ what: "unanswered", name, id });
+    emit({ type: "unanswered", eventId: id, eventName: name, subscriber: subscriber.info });
+    fail(subscriber, { diagnostics: "The subscriber did not answer in time." }, id, name);
   }
 
   function syncError(failed: Subscriber, error: SyncError) {
@@ -204,6 +212,13 @@ export function createSubscribers(options: Options) {
     /** Sends every subscriber a frame of the caller's making, such as one of no known kind. */
     sendFrame(frame: unknown) {
       for (const subscriber of subscribers) write(subscriber, frame);
+    },
+
+    /** The time for an answer ends now for every delivery that waits for one. */
+    expire() {
+      for (const subscriber of subscribers) {
+        for (const id of subscriber.unanswered.keys()) timeUp(subscriber, id);
+      }
     },
 
     /** Cuts every socket without a word, as a lost connection would. */

@@ -14,13 +14,11 @@ import { connect, publish, subscribe, watch } from "./testing.ts";
 let hub: Hub;
 
 async function start(options: HubOptions = {}) {
-  hub = await startHub({ port: 0, answerTimeoutMs: 2000, ...options });
+  hub = await startHub({ port: 0, ...options });
   return hub;
 }
 
 afterEach(() => hub.close());
-
-const SHORT = { answerTimeoutMs: 100 };
 
 const resources = buildCase({
   report: { id: "report-1" },
@@ -76,12 +74,14 @@ test("an answer to an unknown id, or a second answer, is ignored", async () => {
 });
 
 test("an unanswered event is reported once, kept, and a late answer still counts", async () => {
-  await start(SHORT);
+  await start();
   const subscriber = await connect(hub);
   const observed = watch(hub);
   const open = openEvent();
   await publish(hub, subscriber.session, open);
   await subscriber.event();
+  hub.fail.expireAnswers();
+  hub.fail.expireAnswers();
   expect(await observed.next("unanswered")).toEqual({
     type: "unanswered",
     eventId: open.id,
@@ -93,6 +93,7 @@ test("an unanswered event is reported once, kept, and a late answer still counts
 
   subscriber.answer(open.id);
   expect(await observed.next("answer")).toMatchObject({ eventId: open.id, status: 200 });
+  expect(observed.events.filter(({ type }) => type === "unanswered")).toEqual([]);
   await publish(hub, subscriber.session, closeEvent());
   expect((await subscriber.event()).event["hub.event"]).toBe(EVENTS.close);
 });
@@ -128,12 +129,15 @@ test("an error answer to an open tells the other subscribers", async () => {
 });
 
 test("an open or close that is not answered in time tells the other subscribers", async () => {
-  await start(SHORT);
+  await start();
   const silent = await connect(hub, worklist);
   const other = await connect(hub, viewer);
+  const observed = watch(hub);
   const open = openEvent();
   await publish(hub, silent.session, open);
   other.answer((await other.event()).id);
+  await observed.next("answer");
+  hub.fail.expireAnswers();
   const error = await other.event();
   other.answer(error.id);
   expect(parseSyncError(error)).toEqual({
@@ -143,9 +147,12 @@ test("an open or close that is not answered in time tells the other subscribers"
     subscriber: "Example Worklist",
   });
 
+  await observed.next("answer");
   const close = closeEvent();
   await publish(hub, silent.session, close);
   other.answer((await other.event()).id);
+  await observed.next("answer");
+  hub.fail.expireAnswers();
   expect(parseSyncError(await other.event())).toMatchObject({
     eventId: close.id,
     eventName: EVENTS.close,
@@ -153,7 +160,7 @@ test("an open or close that is not answered in time tells the other subscribers"
 });
 
 test("a failed update tells Roy alone, with no syncerror", async () => {
-  await start(SHORT);
+  await start();
   const failing = await connect(hub, worklist);
   const other = await connect(hub, viewer);
   const observed = watch(hub);
@@ -165,6 +172,7 @@ test("a failed update tells Roy alone, with no syncerror", async () => {
   void hub.sendText("Befund");
   failing.answer((await failing.event()).id, 500);
   await other.event();
+  hub.fail.expireAnswers();
   expect(await observed.next("unanswered")).toMatchObject({ eventName: EVENTS.update });
   expect(other.frames).toEqual([]);
 });
