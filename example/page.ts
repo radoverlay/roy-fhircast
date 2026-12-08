@@ -6,6 +6,7 @@ import {
   type Case,
   connect,
   Failure,
+  type Link,
   type LinkState,
   Refusal,
   type ReportStatus,
@@ -76,8 +77,10 @@ const backend = {
 const { cases }: { cases: Record<string, { facts: Case }> } = await (
   await fetch("../scenarios/fixtures.json")
 ).json();
-/** The case on screen. */
+/** The case on screen. The address names it, so that a reload shows the same case again. */
 let onScreen: Case | undefined;
+/** The report that this page has open at Roy. Another tab's open, or a sign, ends that. */
+let atRoy: Link["report"];
 
 const link = await connect({
   app: { name: "Example Worklist", version: "0.0.0" },
@@ -85,9 +88,15 @@ const link = await connect({
   // On page load the client connects only when no prompt would appear. A click does the rest.
   interactive: false,
   onState: showState,
+  onReport(report) {
+    atRoy = report;
+    // After a reload the client finds the report that this tab had open before.
+    // With no case on screen, Roy is told that it closed.
+    if (report && !onScreen) void link.closeReport();
+    render();
+  },
 });
 
-render();
 element("connect").addEventListener("click", () => void link.connect());
 element("forget").addEventListener("click", () => void link.forgetPairing());
 
@@ -99,26 +108,37 @@ link.onReportText(async (text, meta) => {
 link.onReportStatus(async (action, meta) => {
   await backend.changeStatus(meta.eventId, meta.reportId, action, meta.text);
   // Once this resolves the client closes the report at Roy, so the case leaves the screen.
-  if (onScreen?.report.id === meta.reportId) onScreen = undefined;
-  render();
+  if (onScreen?.report.id === meta.reportId) show(undefined);
+  else render();
 });
 
 link.onSyncError((error) => warn(error.diagnostics ?? "Roy reported a problem."));
 
-function openCase(facts: Case) {
-  onScreen = facts;
+function show(name: string | undefined) {
+  onScreen = name === undefined ? undefined : cases[name]?.facts;
+  location.hash = onScreen && name ? name : "";
   render();
+}
+
+function openCase(name: string) {
+  show(name);
+  const facts = onScreen;
+  if (!facts) return;
   // The open carries what the backend has stored for the report, if anything.
   const stored = backend.reports.get(facts.report.id);
   const report = { ...facts.report, ...(stored && { status: stored.status, text: stored.text }) };
+  // Not awaited: while Roy is not connected the open waits, and the page must not wait with it.
   link.openReport({ ...facts, report }).catch((error: Error) => warn(error.message));
 }
 
 function closeCase() {
-  onScreen = undefined;
-  render();
+  show(undefined);
   void link.closeReport();
 }
+
+// On every load the page tells Roy which case is on screen, with what the backend has stored.
+// Roy may still hold the report from before a reload, and the open brings the two in step.
+openCase(location.hash.slice(1));
 
 // The page.
 
@@ -129,7 +149,9 @@ function describe(state: LinkState): string {
     case "pairing":
       return "waiting for you to approve this website in Roy";
     case "pairing-needed":
-      return "not paired with this browser yet";
+      return state.reason === "not-paired"
+        ? "not paired with this browser yet"
+        : "Roy no longer recognizes this browser, so connect again only if Roy then asks you";
     case "permission-needed":
       return "the browser may ask for permission to reach Roy";
     case "permission-denied":
@@ -187,7 +209,7 @@ function render() {
         node("td", facts.patient.name ?? facts.patient.id),
         node("td", facts.studies.map(({ accession }) => accession).join(", ")),
         node("td", backend.reports.get(facts.report.id)?.status ?? "nothing stored"),
-        node("td", isOpen ? button("Close", closeCase) : button("Open", () => openCase(facts))),
+        node("td", isOpen ? button("Close", closeCase) : button("Open", () => openCase(name))),
       );
       row.classList.toggle("open", isOpen);
       return row;
@@ -196,7 +218,7 @@ function render() {
 
   const stored = onScreen && backend.reports.get(onScreen.report.id);
   element("open-report").textContent = onScreen
-    ? `${onScreen.report.id} is open. Roy is the editor, and this view is read-only.`
+    ? `${onScreen.report.id} is on screen, and ${atRoy?.id === onScreen.report.id ? "open" : "not open"} at Roy. Roy is the editor, and this view is read-only.`
     : "No case is open.";
   const draft = element("draft");
   draft.hidden = !onScreen;
