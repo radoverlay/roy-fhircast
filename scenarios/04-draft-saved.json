@@ -1,0 +1,53 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "Roy sends a draft, and the subscriber stores it",
+  "given": ["03-open-one-study"],
+  "steps": [
+    { "actor": "roy", "action": "send-text", "text": { "$fixture": "texts.draft-1" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "draftId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "version" },
+          "context.priorVersionId": { "$var": "openVersion" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-1" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "succeed" },
+      "frame": { "id": { "$var": "draftId" }, "status": 200 }
+    },
+    { "actor": "roy", "sees": "confirmed", "event": { "$var": "draftId" } }
+  ]
+}
