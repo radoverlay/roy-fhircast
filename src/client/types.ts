@@ -1,3 +1,5 @@
+import type { Case } from "../fhir/build.ts";
+import type { ReportStatus } from "../fhir/types.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { App, User } from "../protocol/messages.ts";
 import type { KeyStore } from "./keys.ts";
@@ -96,4 +98,22 @@ export type Link = {
   disconnect(): void;
   /** Disconnects and deletes the stored pairing, so that the next connection pairs again. */
   forgetPairing(): Promise<void>;
+
+  /**
+   * The report this link has open at the hub, with the status the subscriber has stored and the
+   * content version that the hub last gave.
+   */
+  readonly report: { id: string; status: ReportStatus; versionId?: string } | undefined;
+  /**
+   * Tells Roy which case is on screen, and replaces any report that was open before.
+   * While the link is not connected the case is remembered, and published once it is.
+   * Resolves when the hub has accepted the open, or when a later call replaced this one first.
+   * Rejects when the facts are not valid or the hub refuses the open.
+   */
+  openReport(facts: Case): Promise<void>;
+  /**
+   * Tells Roy that the case left the screen.
+   * Resolves when the hub no longer holds the report this link opened, at once if it holds none.
+   */
+  closeReport(): Promise<void>;
 };

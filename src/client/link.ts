@@ -1,8 +1,17 @@
-import { EVENTS, HUB_ORIGIN, PATHS } from "../protocol/constants.ts";
-import type { Configuration, SubscribeRequest, SubscribeResponse } from "../protocol/messages.ts";
+import { buildEvent } from "../fhir/events.ts";
+import { EVENTS, type EventName, HUB_ORIGIN, PATHS } from "../protocol/constants.ts";
+import type {
+  AnswerFrame,
+  Configuration,
+  ContextEntry,
+  EventEnvelope,
+  SubscribeRequest,
+  SubscribeResponse,
+} from "../protocol/messages.ts";
 import { parseFrame } from "../protocol/parse.ts";
 import { indexedDbKeyStore, type StoredPairing } from "./keys.ts";
 import { loopbackFetch, loopbackPermission, Unreachable } from "./loopback.ts";
+import { createReports } from "./reports.ts";
 import { HubError, pair, type Session, startSession } from "./session.ts";
 import type { ConnectOptions, Link, LinkState, Socket, StopReason } from "./types.ts";
 
@@ -49,6 +58,9 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   const { initialMs = 500, maxMs = 30_000 } = options.reconnect ?? {};
 
   let state: LinkState = { status: "stopped", reason: "disconnected" };
+  /** The latest session. It is kept after a disconnect, to tell whether Roy restarted since. */
+  let session: Session | undefined;
+  let renewing: Promise<void> | undefined;
   let socket: Socket | undefined;
   /** Counts the attempts to connect, so that one can tell when it has been replaced. */
   let epoch = 0;
@@ -121,11 +133,83 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     return body["hub.channel.endpoint"];
   }
 
+  /** Starts a new session under the stored pairing, after the hub refused the token. */
+  function renew(): Promise<void> {
+    const mine = epoch;
+    const live = () => {
+      if (mine !== epoch) throw new Replaced();
+    };
+    renewing ??= openSession(false, live)
+      .then(
+        (next) => {
+          const restarted = next.topic !== session?.topic;
+          // The socket belongs to a topic that is gone, so the client connects afresh.
+          if (restarted) void attempt(false);
+          else session = next;
+        },
+        (error: unknown) => {
+          if (mine === epoch && error instanceof Halt) halt(error.state);
+          throw error;
+        },
+      )
+      .finally(() => {
+        renewing = undefined;
+      });
+    return renewing;
+  }
+
+  /** Sends a request that carries the token, once more under a new session after a 401. */
+  async function authorized(send: (current: Session) => Promise<Response>): Promise<Response> {
+    const used = session;
+    if (!used) throw new Error("The link has no session.");
+    const response = await send(used);
+    if (response.status !== 401) return response;
+    if (session === used) await renew();
+    const current = session;
+    if (current?.topic !== used.topic) throw new Replaced();
+    return send(current);
+  }
+
+  async function publish(name: EventName, context: ContextEntry[], sent: (id: string) => void) {
+    let id = "";
+    const response = await authorized(({ url, topic, token }) => {
+      const event = buildEvent(topic, name, context);
+      ({ id } = event);
+      sent(id);
+      return request(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(event),
+      });
+    });
+    log({ what: "published", name, id, status: response.status });
+    return response.status;
+  }
+
+  const reports = createReports({
+    connected: () => state.status === "connected",
+    topic: () => session?.topic,
+    publish,
+    log,
+  });
+
+  /** An event that arrived on a socket since lost stays unanswered. */
+  function answer(to: Socket, event: EventEnvelope, status: number, message?: string) {
+    if (to !== socket) return;
+    const frame: AnswerFrame = { id: event.id, status, ...(message && { message }) };
+    to.send(JSON.stringify(frame));
+    log({ what: "answer", name: event.event["hub.event"], id: event.id, status });
+  }
+
   function received(from: Socket, data: unknown) {
     if (from !== socket || typeof data !== "string") return;
     const frame = parseFrame(data);
     // The hub ended the subscription, as when the Roy session ends.
-    if (frame?.kind === "denial") lost(from);
+    if (frame?.kind === "denial") return lost(from);
+    if (frame?.kind !== "event") return;
+    const event = frame.frame;
+    log({ what: "event", name: event.event["hub.event"], id: event.id });
+    reports.receive(event, (status, message) => answer(from, event, status, message));
   }
 
   /** Opens the socket, and resolves once the hub has confirmed the subscription on it. */
@@ -178,6 +262,8 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     const events = Object.values(EVENTS).filter((name) => supported.has(name.toLowerCase()));
 
     const next = await openSession(interactive, live);
+    if (next.topic !== session?.topic) reports.restarted();
+    session = next;
     const endpoint = await subscribe(next, events);
     live();
     await openSocket(endpoint, mine);
@@ -189,6 +275,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       app: next.app,
       protocolVersion: next.protocolVersion,
     });
+    void reports.reconcile();
   }
 
   /** Why the hub did not answer, as far as the browser's permission tells. */
@@ -253,6 +340,11 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       return (underway && attempting) || attempt(interactive);
     },
     disconnect: () => halt({ status: "stopped", reason: "disconnected" }),
+    get report() {
+      return reports.report;
+    },
+    openReport: (facts) => reports.open(facts),
+    closeReport: () => reports.close(),
     async forgetPairing() {
       halt({ status: "pairing-needed" });
       await keyStore.delete(hub);

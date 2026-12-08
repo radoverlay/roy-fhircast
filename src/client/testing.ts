@@ -1,6 +1,9 @@
 // Helpers for tests that run the client in Node against the stand-in hub.
 
+import { afterEach, expect } from "vitest";
 import { WebSocket } from "ws";
+import type { Case } from "../fhir/build.ts";
+import { type Hub, type HubOptions, startHub } from "../hub/hub.ts";
 import { ORIGIN } from "../hub/testing.ts";
 import { memoryKeyStore } from "./keys.ts";
 import { connect } from "./link.ts";
@@ -92,3 +95,47 @@ export async function connectClient(
 }
 
 export type TestClient = Awaited<ReturnType<typeof connectClient>>;
+
+/**
+ * Gives a test file its hub and its clients, and ends them after each test.
+ * The hub listens on a free port, and a pairing request times out within milliseconds.
+ */
+export function useHub() {
+  let hub: Hub | undefined;
+  const clients: TestClient[] = [];
+
+  afterEach(async () => {
+    for (const { link } of clients.splice(0)) link.disconnect();
+    await hub?.close();
+  });
+
+  /** Starts the hub of this test, after closing any earlier one. */
+  async function start(options: HubOptions = {}) {
+    await hub?.close();
+    hub = await startHub({ port: 0, pairingTimeoutMs: 30, answerTimeoutMs: 2000, ...options });
+    return hub;
+  }
+
+  /** Connects a client to the hub of this test. */
+  async function client(overrides?: Partial<ConnectOptions>) {
+    if (!hub) throw new Error("Start the hub first.");
+    const connected = await connectClient(hub, overrides);
+    clients.push(connected);
+    return connected;
+  }
+
+  return { start, client };
+}
+
+/** A synthetic case with one study. */
+export const CASE: Case = {
+  report: { id: "report-1" },
+  patient: { id: "TEST-0001", name: "Test Patient", birthDate: "1970-01-01", sex: "other" },
+  studies: [{ accession: "ACC-0001", modalities: ["CT"], description: "CT Thorax" }],
+};
+
+/** Opens a report, and waits until the client holds the version of the hub's broadcast. */
+export async function openReport({ link }: TestClient, hub: Hub, facts: Case = CASE) {
+  await link.openReport(facts);
+  await expect.poll(() => link.report?.versionId, { interval: 2 }).toBe(hub.report?.versionId);
+}

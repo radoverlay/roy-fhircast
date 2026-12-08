@@ -1,27 +1,8 @@
-import { afterEach, expect, test } from "vitest";
-import { type Hub, type HubOptions, startHub } from "../hub/hub.ts";
+import { expect, test } from "vitest";
 import { watch } from "../hub/testing.ts";
-import { CLIENT_APP, CLIENT_USER, connectClient, type TestClient } from "./testing.ts";
-import type { ConnectOptions } from "./types.ts";
+import { CLIENT_APP, CLIENT_USER, useHub } from "./testing.ts";
 
-let hub: Hub;
-const clients: TestClient[] = [];
-
-async function start(options: HubOptions = {}) {
-  hub = await startHub({ port: 0, pairingTimeoutMs: 30, ...options });
-  return hub;
-}
-
-async function client(overrides?: Partial<ConnectOptions>) {
-  const connected = await connectClient(hub, overrides);
-  clients.push(connected);
-  return connected;
-}
-
-afterEach(async () => {
-  for (const { link } of clients.splice(0)) link.disconnect();
-  await hub.close();
-});
+const { start, client } = useHub();
 
 const granted = async () => "granted" as const;
 
@@ -31,7 +12,7 @@ const CONFIGURATION = "GET /hub/.well-known/fhircast-configuration";
 test("the first connection pairs, starts a session and subscribes", async () => {
   const roy = { name: "Robin Example", email: "robin@example.org" };
   const app = { name: "Roy stand-in", version: "1.2.3" };
-  await start({ user: roy, app });
+  const hub = await start({ user: roy, app });
   const { link, browser, keyStore, states } = await client();
   expect(states).toEqual([
     { status: "connecting" },
@@ -46,13 +27,12 @@ test("the first connection pairs, starts a session and subscribes", async () => 
 });
 
 test("a pairing that is denied or not decided stops the link", async () => {
-  await start({ pairing: "deny" });
+  let hub = await start({ pairing: "deny" });
   const denied = await client();
   expect(denied.states.at(-1)).toEqual({ status: "stopped", reason: "pairing-denied" });
   expect(await denied.keyStore.get(hub.origin)).toBeUndefined();
-  await hub.close();
 
-  await start({ pairing: "timeout" });
+  hub = await start({ pairing: "timeout" });
   const undecided = await client();
   expect(undecided.statuses()).toEqual(["connecting", "pairing", "stopped"]);
   expect(undecided.link.state).toEqual({ status: "stopped", reason: "pairing-timed-out" });
@@ -72,7 +52,7 @@ test("a stored pairing is used again without a prompt", async () => {
 });
 
 test("a pairing the hub forgot leads to a new pairing", async () => {
-  await start();
+  const hub = await start();
   const first = await client();
   const forgotten = await first.keyStore.get(hub.origin);
   first.link.disconnect();
@@ -110,7 +90,7 @@ test("on page load the client waits for a click before the browser asks permissi
 });
 
 test("forgetting the pairing disconnects, and the next connection pairs again", async () => {
-  await start();
+  const hub = await start();
   const observed = watch(hub);
   const { link, browser, keyStore } = await client();
   await link.forgetPairing();
@@ -124,7 +104,7 @@ test("forgetting the pairing disconnects, and the next connection pairs again", 
 });
 
 test("a wrong hub proof stops the link, and the pairing is kept", async () => {
-  await start();
+  const hub = await start();
   const first = await client();
   first.link.disconnect();
   hub.fail.wrongHubProof(true);
@@ -136,7 +116,7 @@ test("a wrong hub proof stops the link, and the pairing is kept", async () => {
 });
 
 test("a hub that does not answer is told apart by the browser's permission", async () => {
-  await start();
+  const hub = await start();
   await hub.fail.offline(true);
   const unknown = await client();
   expect(unknown.states).toEqual([
@@ -169,7 +149,7 @@ test.each([
 );
 
 test("disconnect closes the socket, and connect opens a new one", async () => {
-  await start();
+  const hub = await start();
   const observed = watch(hub);
   const { link, statuses } = await client();
   link.disconnect();
@@ -191,7 +171,7 @@ test("disconnect closes the socket, and connect opens a new one", async () => {
 });
 
 test("a lost socket is replaced under a new session", async () => {
-  await start();
+  const hub = await start();
   const { browser, state, statuses } = await client();
   const { topic } = hub;
   browser.requests.length = 0;
@@ -205,7 +185,7 @@ test("a lost socket is replaced under a new session", async () => {
 });
 
 test("while Roy is not running the client keeps trying, until it is back", async () => {
-  await start();
+  const hub = await start();
   const { browser, state, states } = await client();
   await hub.fail.offline(true);
   await state("reconnecting");
@@ -220,7 +200,7 @@ test("while Roy is not running the client keeps trying, until it is back", async
 });
 
 test("disconnect ends the attempts to reconnect", async () => {
-  await start();
+  const hub = await start();
   const { link, browser, state } = await client();
   await hub.fail.offline(true);
   await state("reconnecting");
@@ -233,7 +213,7 @@ test("disconnect ends the attempts to reconnect", async () => {
 });
 
 test("when Roy restarts the client follows it to the new topic", async () => {
-  await start();
+  const hub = await start();
   const { state } = await client();
   const { topic } = hub;
   hub.fail.restart();
@@ -244,7 +224,7 @@ test("when Roy restarts the client follows it to the new topic", async () => {
 });
 
 test("a pairing the hub forgot while connected waits for a click", async () => {
-  await start();
+  const hub = await start();
   const { link, state } = await client();
   hub.fail.forgetPairing();
   hub.fail.dropSockets();
@@ -253,7 +233,7 @@ test("a pairing the hub forgot while connected waits for a click", async () => {
 });
 
 test("a wrong hub proof on a reconnect stops the link", async () => {
-  await start();
+  const hub = await start();
   const { state } = await client();
   hub.fail.wrongHubProof(true);
   hub.fail.dropSockets();
