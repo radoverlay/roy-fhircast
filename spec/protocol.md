@@ -223,8 +223,26 @@ The subscriber answers on the socket with `{ id, status }`.
 | 409    | Refused.       |
 | 5xx    | Failed.        |
 
-The subscriber should answer within 10 seconds.
 Send `status` as a number, and accept a number or a string.
+Any 2xx is success and anything else is a failure.
+
+An answer with a failure status may carry `message`, a short reason for a person.
+It holds no patient data.
+`message` is an addition to FHIRcast.
+
+```json
+{
+  "id": "5b0f6f0a-91c5-4a55-8a0e-0c6f3f1e2d77",
+  "status": 500,
+  "message": "The report could not be stored."
+}
+```
+
+The subscriber should answer within 10 seconds.
+After 10 seconds the hub treats the event as unanswered, and tells Roy.
+It keeps the subscription and does not send the event again on its own.
+An answer that arrives later still counts.
+The hub ignores an answer whose `id` it does not know.
 
 ### Publish
 
@@ -556,11 +574,14 @@ Both sides ignore frames, event names and fields they do not know.
 
 ## Deviations from FHIRcast
 
-| Item                                           | What this link does                                                                |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
-| SMART on FHIR launch and OAuth scopes          | Replaced by [pairing and session](#pairing-and-session).                           |
-| `wss://`                                       | FHIRcast says hubs should accept only `wss://`. This hub uses `ws://` on loopback. |
-| Implied `Patient-open` and `ImagingStudy-open` | Not emitted.                                                                       |
+| Item                                           | What this link does                                                                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| SMART on FHIR launch and OAuth scopes          | Replaced by [pairing and session](#pairing-and-session).                                              |
+| `wss://`                                       | FHIRcast says hubs should accept only `wss://`. This hub uses `ws://` on loopback.                    |
+| Implied `Patient-open` and `ImagingStudy-open` | Not emitted.                                                                                          |
+| Subscription lease                             | `hub.lease_seconds` is sent and not enforced. A subscription lasts as long as its socket.             |
+| A subscriber that does not answer              | FHIRcast says the hub shall unsubscribe it. This hub keeps it, so that Roy can retry a status change. |
+| Answer frame                                   | May carry `message` beside `id` and `status`.                                                         |
 
 ## Not in this version
 
