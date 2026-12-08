@@ -16,7 +16,9 @@ test("non-ascii text round trips", () => {
 });
 
 test("a long text round trips", () => {
-  const long = text.repeat(20_000);
+  // Longer than the arguments of one call may be, which is where a conversion that spreads the
+  // bytes breaks, and no longer, since a busy machine takes seconds over a megabyte.
+  const long = text.repeat(5000);
   expect(decodeReportText([encodeReportText(long)])).toBe(long);
 });
 
