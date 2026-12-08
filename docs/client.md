@@ -275,11 +275,19 @@ A status handler that never settles therefore holds the close, and Roy keeps the
 That happens after the page's own open and close, after a status change, when [another tab](#several-tabs) opens a different report, and when a [reload](#reload) finds the report that this tab had open.
 Use it to show whether the case on screen is linked to Roy.
 
+The report that `onReport` gives is not always the case on screen.
+After a [reload](#reload) or a navigation the client takes back the report that the tab had open before, which the page now showing may know nothing of.
+Roy's drafts and signs for it then reach this page's handlers.
+So compare `report.id` with the case on screen, and when they differ either show that case or close the report, as the sample does.
+In the handlers, always store under `meta.reportId`, and never under whatever is on screen.
+
 ```ts
 function showLinked(report: Link["report"]) {
-  linkedBadge.hidden = !report;
-  // A reload can find a report while no case is on screen, and Roy is then told that it closed.
-  if (report && !caseOnScreen()) void link.closeReport();
+  const linked = report !== undefined && report.id === caseOnScreen()?.report.id;
+  linkedBadge.hidden = !linked;
+  // After a reload or a navigation the client can find a report that this page does not show.
+  // Roy is then told that it closed.
+  if (report && !linked) void link.closeReport();
 }
 ```
 
@@ -419,13 +427,21 @@ A page that does not call `openReport` on load still gets its report back.
 The client keeps the id of its open event in the tab's `sessionStorage`, and takes the report back when the hub sends that event again after the reload.
 `link.report` is then set, `onReport` is called, and drafts and status changes reach the handlers as before.
 The report then carries the status and the text of the first open, which may be older than what the backend has stored, so the call on load is the better choice.
-With no case on screen after a reload, call `closeReport()` from `onReport`, as the sample under [the open report](#the-open-report) does.
+When that report is not the case on screen, call `closeReport()` from `onReport`, as the sample under [the open report](#the-open-report) does.
 
 The client takes back only the open event that this tab published, and it reads that id once, when `connect` is called.
 So a second link in the same tab, as in a frame of the same origin, does not take the report that the first one opens.
-Two more things follow.
-"Duplicate tab" copies `sessionStorage`, so the copy takes the report back too, and both tabs then have it open.
-A page in a sandboxed frame has no `sessionStorage`, and finds nothing after a reload.
+
+"This tab" means the tab, whatever page it now shows, since `sessionStorage` belongs to the tab and the origin and not to one page.
+Several things follow.
+
+- After a navigation within the tab, as from the page of one case to the page of another, the new page takes back the report of the page before it.
+  A page that calls `openReport` for its own case as soon as it has connected replaces that report without ever having it.
+  A page that first waits for something, as the sample above waits for `loadStored`, has the earlier report in between, and `onReport` says so.
+- "Duplicate tab" copies `sessionStorage`, so the copy takes the report back too, and both tabs then have it open.
+- A window that a page opens with `window.open` starts with a copy of the opener's `sessionStorage`, unless it is opened with `noopener`.
+  By the HTML standard it then takes the report back as a duplicated tab does, which we have not tried.
+- A page in a sandboxed frame has no `sessionStorage`, and finds nothing after a reload.
 
 When a tab closes with a report open, Roy keeps the report until a subscriber opens another one or closes it.
 Until then no subscriber has the report open, and a sign that Roy sends fails at once, with that as the reason.

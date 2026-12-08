@@ -152,3 +152,17 @@ test("a page reloaded between its 200 and its close gets no draft over the signe
   await expect(hub.sendText("Befund drei")).rejects.toThrow("Roy publishes nothing more");
   expect(texts).toEqual([]);
 });
+
+test("the next page in the tab learns of the report that the page before it had open", async () => {
+  const { hub, kept, first } = await tab();
+  first.link.disconnect();
+  // A navigation keeps the tab's storage, and the new page shows another case.
+  const reports: (string | undefined)[] = [];
+  const { link } = await client({ ...kept, onReport: (report) => void reports.push(report?.id) });
+  await expect.poll(() => reports).toEqual(["report-1"]);
+
+  await link.closeReport();
+  await link.openReport({ ...CASE, report: { id: "report-2" } });
+  expect(reports).toEqual(["report-1", undefined, "report-2"]);
+  expect(hub.report?.id).toBe("report-2");
+});

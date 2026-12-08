@@ -90,9 +90,9 @@ const link = await connect({
   onState: showState,
   onReport(report) {
     atRoy = report;
-    // After a reload the client finds the report that this tab had open before.
-    // With no case on screen, Roy is told that it closed.
-    if (report && !onScreen) void link.closeReport();
+    // After a reload or a navigation the client finds the report that this tab had open
+    // before. When that is not the case on screen, Roy is told that it closed.
+    if (report && report.id !== onScreen?.report.id) void link.closeReport();
     render();
   },
 });

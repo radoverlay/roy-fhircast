@@ -819,8 +819,14 @@ It takes the case from the resent event and the version from [get current contex
 
 The client takes back only the open event that this tab published.
 An open under any other `id` belongs to another subscriber or another tab, and is answered with 202.
+
+The tab is not the page.
+`sessionStorage` belongs to the tab and the origin, so the page that takes the report back may be another one than the page that opened it: after a navigation within the tab, in a duplicated tab, or in a window that the page opened.
+That page may show another case, or none.
+So the client tells the page which report it has taken back, and the page compares it with what is on screen.
 The client never closes a report at the hub on its own after a reload.
-The page then closes the report, or opens another, when it knows what is on screen.
+The page closes the report, or opens another, when it knows what is on screen.
+Until it does, updates for the report that was taken back reach the page, each naming that report.
 
 The resent open carries the status and the text of the first broadcast.
 A page that stored drafts or a status since then opens the report again with what it has stored.
