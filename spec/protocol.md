@@ -332,7 +332,7 @@ Only its page can take the link back, with a takeover.
 Replacing the subscription changes nothing else at the hub.
 The open report stays open with its content, and the new subscription is sent the open event, like any new subscription.
 For an update that the earlier subscription had not answered, being replaced is the same as losing its socket.
-The update is left to the 10 seconds, after which a status change is not confirmed and can only be retried, as [one status change at a time](#one-status-change-at-a-time) says.
+The update is left to the 10 seconds, after which a status change is not confirmed and can only be retried, as [no answer in time](#no-answer-in-time) says.
 A status change that was unresolved stays unresolved.
 A retry reaches the new subscription.
 
@@ -637,7 +637,7 @@ In FHIRcast a hub tells the other subscribers when one fails or goes away, and a
 Roy shares the hub's process and sees each answer, or the lack of one, directly.
 
 For Roy, a `syncerror` that names a status event of the open report fails that status change, whoever sent it.
-One that names no event fails the status change that is pending or was not confirmed in time, though it does not [resolve](#one-status-change-at-a-time) it.
+One that names no event fails the status change that is pending or was not confirmed in time, though it does not [resolve](#no-answer-in-time) it.
 One that names another event, such as a draft, changes nothing for Roy.
 A subscriber answers a `syncerror` with 200.
 
@@ -723,10 +723,13 @@ The client exposes these actions by name, so a wire value can change without sub
 ## Confirming a status change
 
 The same rules cover sign, preliminary sign, addendum and discard.
+A topic has one subscriber, so its answer is the answer.
+
+### The normal path
 
 1. Roy publishes an update with the new status and the full report text.
 2. The subscriber answers 200 only after the report is stored and queued for delivery.
-   It never answers 202 to a status change, and it answers an error status if the change fails.
+   This is the confirmation, and Roy shows the report as signed.
 3. The subscriber then publishes `DiagnosticReport-close`.
    Its report carries the stored status, and one extension that names the status event the close completes.
 
@@ -740,65 +743,78 @@ The same rules cover sign, preliminary sign, addendum and discard.
 The `valueString` is the `id` of the status event.
 A close for any other reason, as when the case leaves the screen, carries no such extension.
 
-| What Roy receives                                             | What Roy shows                                                  |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| A 200 to the status event                                     | Signed. This is the confirmation.                               |
-| A close that names the status event, with no 200 seen         | Signed. The answer was lost and the close proves it.            |
-| An error status, or a `syncerror`                             | Sign failed, with the reason. The case stays open.              |
-| None of these within 10 seconds                               | Sign not confirmed. The case stays open and Roy offers a retry. |
-| Any other close, or an open of another report, while it waits | Sign not confirmed, and the case is closed. There is no retry.  |
+Roy publishes no update while a status change is pending, neither a second status change nor a draft.
+
+### How a status change ends
+
+| It ends            | When Roy receives                                        | What Roy shows                                  | What Roy may publish for that report                  |
+| ------------------ | -------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------- |
+| Confirmed          | A 200 to the status event, or a close that names it      | Signed.                                         | Nothing more, until the report is closed.             |
+| Failed for certain | An error status, or a `syncerror` that names the event   | Sign failed, with the reason. The case stays.   | Drafts, a [retry](#retry), a change under a new `id`. |
+| Failed for certain | A 202, or no subscriber, on the first publication        | Sign failed: no subscriber has the report open. | The same.                                             |
+| Not confirmed      | None of these within 10 seconds                          | Sign not confirmed. Roy offers a retry.         | Only a retry of that status event.                    |
+| Closed without it  | Any other close, or an open of another report, meanwhile | Sign not confirmed, and the case is closed.     | Nothing, and there is no retry.                       |
+
+The sections below take these one at a time.
+
+### The 200 is lost
+
+A close that names the status event confirms the change with no 200 seen: the answer was lost, and the close proves it.
+It confirms even after the change failed or was not confirmed in time.
+A 200 that arrives after the 10 seconds, or after a failure, still confirms.
 
 A close proves a status change only when it names that status event.
 The status in the close proves nothing, since the report may have had that status before, as on a second preliminary or an addendum to an amended report.
-A close that names no event, or another one, says that the case closed without the change, whatever status it carries.
-A close that names the status event confirms the change even after it failed or was not confirmed in time.
 
-Roy never takes a 202 as the confirmation of a status change.
-A `syncerror` counts when it names the status event, or names no event at all.
-A 200 that arrives after the 10 seconds still confirms.
+### The subscriber fails or refuses
+
+The subscriber answers an error status if the change fails, and it never answers 202 to a status change of a report that it has open.
+An error status says that the change was not performed, and so does a `syncerror` that names the status event.
+Roy shows the reason, and the case stays open.
+A `syncerror` that names no event fails a pending status change in the same way.
+
+### Nobody has the report open
+
+A 202 says that the subscriber does not have the report open, so nobody acts on the update.
+Roy never takes a 202 as the confirmation of a status change, and it does not wait for the 10 seconds.
+
+- A status change fails at once, with the reason that no subscriber has the report open.
+- A draft counts as received, which tells Roy that it arrived and not that it is stored.
+- An update that the hub could send to no subscription fails at once in the same way.
+
+On its first publication the status event has then reached nobody who could have performed it, so it has failed for certain.
+
+### No answer in time
+
+A subscriber that loses its socket before it answers leaves the update to the 10 seconds, and so does one whose subscription is [replaced](#one-subscription).
+
+A status change that got no answer in time is unresolved: the subscriber may have performed it, or may yet.
+Until it is resolved Roy publishes nothing else for that report, neither a draft nor a status change under a new `id`.
+A draft could land on a report that is signed by then, and a second `id` could make a second final report, which no check for a repeated `id` can catch.
+Roy may only [retry](#retry) the identical event.
+
+An unresolved status change is resolved by what confirms it, a 200 or a close that names it, or by what fails it for certain, an error status or a `syncerror` that names it.
+
+Nothing else resolves it.
+A retry that ends because no subscriber has the report open has reached nobody who could tell, as while the page reloads or after another window took the link over.
+A `syncerror` that names no event does not say which event it is about.
+Roy shows both as a failure, and can still only retry.
+So the way out of an unresolved status change is a retry that gets an answer, or the subscriber closing the report.
+
+### The case closes without the change
+
+A close that names no event, or another one, says that the case closed without the change, whatever status it carries.
+So does an open of another report.
+Roy shows the status change as not confirmed and the case as closed, and there is no retry.
+
+### An earlier status event is performed after all
 
 All of this holds for every status event of the open report, not only the latest.
 After a status change has failed, Roy may publish another under a new `id`, while the subscriber performs the first after all.
 A 200 to the earlier event, or a close that names it, then confirms the earlier event.
 Roy takes the report as changed by that event, and publishes nothing more for it.
 
-### An update that nobody acts on
-
-A 202 says that the subscriber does not have the report open, so nobody acts on the update.
-Roy then does not wait for the 10 seconds.
-
-- A status change fails at once, with the reason that no subscriber has the report open.
-- A draft counts as received, which tells Roy that it arrived and not that it is stored.
-- An update that the hub could send to no subscription fails at once in the same way.
-
-A subscriber that loses its socket before it answers leaves the update to the 10 seconds.
-A 200 that follows a failure still confirms, as one that follows the 10 seconds does.
-
-### One status change at a time
-
-Roy publishes no update while a status change is pending, neither a second status change nor a draft.
-What it may publish afterwards depends on how the status change ended.
-
-| The status change     | What Roy may publish for that report                             |
-| --------------------- | ---------------------------------------------------------------- |
-| Confirmed             | Nothing more, until the report is closed.                        |
-| Failed for certain    | Drafts, a [retry](#retry), and a status change under a new `id`. |
-| Not confirmed in time | Only a retry of that status event.                               |
-
-A status change that got no answer in time is unresolved: a subscriber may have performed it, or may yet.
-Until it is resolved Roy publishes nothing else for that report, neither a draft nor a status change under a new `id`.
-A draft could land on a report that is signed by then, and a second `id` could make a second final report, which no check for a repeated `id` can catch.
-Roy may only retry the identical event.
-
-A status change fails for certain in two ways: a subscriber answers the status event with an error status, or a `syncerror` names it.
-Either says that the change was not performed.
-The same holds when the status event, on its first publication, reached no subscriber that has the report open: the subscriber answered 202, or none was connected.
-An unresolved status change is resolved by one of these, or by what confirms it: a 200, however late, or a close that names the status event.
-
-Nothing else resolves it.
-A retry that ends because no subscriber has the report open, as while the page reloads, has reached nobody who could tell, and a `syncerror` that names no event does not say which event it is about.
-Roy shows both as a failure, and can still only retry.
-So the way out of an unresolved status change is a retry that gets an answer, or the subscriber closing the report.
+### After the confirmation
 
 After a subscriber has answered 200 to a status change, it answers 409 to every later update for that report, until the report is closed.
 An update that was already on its way must not be performed on a report whose status has changed.
