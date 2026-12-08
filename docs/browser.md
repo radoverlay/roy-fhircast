@@ -59,16 +59,17 @@ Only the following has been seen in a real browser, with the [example page](../e
   With the hub stopped while the page was connected, the client stayed in `reconnecting` and connected again once the hub was back.
   A hub that came back with a new topic got the open report again, with the status and the text that the page had stored.
 - The page at `http://127.0.0.1:8000` behaved as the one at `http://localhost:8000` did: it was a secure context, it showed no prompt, and it made a pairing of its own.
-- A second tab of the same origin connected under the pairing of the first, with no prompt in Roy.
+- A second tab of the same origin started its session under the pairing of the first, with no prompt in Roy.
+  That was seen before a topic was limited to one subscription, and the refusal of a second window has not been tried in a browser.
 - After the hub forgot the pairing, both a connected page and a page that loaded ended in `pairing-needed` with `not-recognized`, and sent no pairing request until a click.
 - After a reload the tab found its open event id in `sessionStorage`, and a draft and a sign that the hub sent right behind the socket's confirmation were handled.
   They reached the page about 4 ms before the open that the page published on load reached the hub.
-- A tab that was given a copy of another tab's `sessionStorage`, as "Duplicate tab" makes one, took the same report, and a sign was then performed by both tabs under one event id.
-  The copy was made by hand, since the browser's own command could not be driven.
+
 - The client and the example page wrote nothing to the console.
   The tool that read the console does not show the browser's own lines for a failed request, so those were not checked.
 
 A public HTTPS page, the permission prompt itself, an iframe, a managed browser and every other browser remain untried.
+So do a second window, a takeover, and a duplicated tab, which the [guide](client.md#one-linked-window) describes.
 
 ## What to observe on a public page
 

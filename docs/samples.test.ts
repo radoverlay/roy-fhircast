@@ -12,6 +12,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url)).replaceAll("\\", "/")
 const ASSUMED: Record<string, string> = {
   "docs/client.md": `
     declare var connectButton: HTMLButtonElement;
+    declare var linkHereButton: HTMLButtonElement;
     declare var statusLine: HTMLElement;
     declare var linkedBadge: HTMLElement;
     type Facts = import("${ROOT}src/client/index.ts").Case;

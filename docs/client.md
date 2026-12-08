@@ -11,7 +11,7 @@ The client is experimental, and its interface may change with any commit.
 - [Storing drafts](#storing-drafts)
 - [Performing a status change](#performing-a-status-change)
 - [Reload](#reload)
-- [Several tabs](#several-tabs)
+- [One linked window](#one-linked-window)
 - [The log](#the-log)
 - [Allowed origins](#allowed-origins)
 - [Testing without Roy Desktop](#testing-without-roy-desktop)
@@ -90,6 +90,7 @@ const link = await connect({
 });
 
 connectButton.addEventListener("click", () => void link.connect());
+linkHereButton.addEventListener("click", () => void link.connect({ takeOver: true }));
 ```
 
 `app` is the subscriber, which Roy names in its pairing prompt.
@@ -104,6 +105,10 @@ With `interactive: false` the client connects on page load only when neither pro
 A page served from `http://localhost` or `http://127.0.0.1` is never held back for the browser's permission, as [browser access to loopback](browser.md) explains.
 `link.connect()` from a click then goes ahead.
 It takes the same `interactive` option, again `true` by default.
+
+Roy is linked to one window at a time.
+`takeOver` says whether an attempt takes the link from another window that holds it, and it defaults to `false`.
+It is separate from `interactive`, and [one linked window](#one-linked-window) says when to pass it.
 
 `connect` resolves once the first attempt has ended, however it ended, so `await connect(...)` does not mean that the link is connected.
 The outcome is in `link.state`, and each later change arrives through `onState`.
@@ -125,6 +130,7 @@ Roy keeps the report it has open.
 | `user`        | Required                 | `{ name, email }` of who is signed in to the subscriber.                                                         |
 | `onState`     | None                     | Called with each new [state](#states), starting with `connecting`.                                               |
 | `interactive` | `true`                   | Whether this first attempt comes from a click.                                                                   |
+| `takeOver`    | `false`                  | Whether this first attempt takes the link from [another window](#one-linked-window) that holds it.               |
 | `onReport`    | None                     | Called when [`link.report`](#the-open-report) becomes another report, or none.                                   |
 | `log`         | None                     | Receives what the client does, as [the log](#the-log) describes.                                                 |
 | `hub`         | `http://127.0.0.1:44769` | The hub's address. Set it when the stand-in runs on another port.                                                |
@@ -136,7 +142,7 @@ Roy keeps the report it has open.
 | `permission`  | The browser's answer     | Replaces the query for the browser's permission to reach loopback. It resolves to `granted`, `denied`, `prompt`. |
 | `reconnect`   | 500 ms and 30 s          | `{ initialMs, maxMs }`: the wait before the second attempt to reconnect, which doubles up to the longest wait.   |
 
-Only the first six are meant for a page.
+Only the first seven are meant for a page.
 The rest exist for tests and for running the client [in Node](#in-node).
 
 ### Who is signed in
@@ -150,6 +156,7 @@ A page that wants to warn its user about a difference compares them itself.
 
 A state is an object with a `status`.
 Show a "Connect to Roy" button, which calls `link.connect()`, in every state that waits for the page.
+Where another window holds the link, show a "Link this window" button instead, as [one linked window](#one-linked-window) describes.
 
 | `status`            | Meaning                                                                        | Waits for the page |
 | ------------------- | ------------------------------------------------------------------------------ | ------------------ |
@@ -157,6 +164,7 @@ Show a "Connect to Roy" button, which calls `link.connect()`, in every state tha
 | `pairing`           | Roy shows a prompt that names the website, and the user has yet to approve it. | No                 |
 | `connected`         | Carries `user`, `app` and `protocolVersion`.                                   | No                 |
 | `reconnecting`      | The connection was lost, and the client tries again, waiting longer each time. | No                 |
+| `linked-elsewhere`  | Roy is linked in another window, which may belong to another website.          | Yes                |
 | `pairing-needed`    | Roy accepts no pairing of this browser, and making one needs a click.          | Yes                |
 | `permission-needed` | The browser may ask for permission to reach Roy, which needs a click.          | Yes                |
 | `permission-denied` | The browser, or a policy, blocks the page from reaching Roy.                   | Yes                |
@@ -186,6 +194,7 @@ Many users of a subscriber will not have Roy, so treat `unreachable` after a pag
 | `reason` of `stopped` | Meaning                                                                  |
 | --------------------- | ------------------------------------------------------------------------ |
 | `disconnected`        | The page called `link.disconnect()`.                                     |
+| `replaced`            | Another window took the link over.                                       |
 | `pairing-denied`      | The user declined the pairing in Roy.                                    |
 | `pairing-timed-out`   | Nobody answered Roy's pairing prompt in time.                            |
 | `wrong-hub-proof`     | Something other than Roy is listening at the hub address.                |
@@ -195,7 +204,11 @@ Many users of a subscriber will not have Roy, so treat `unreachable` after a pag
 ```ts
 function showStatus(state: LinkState) {
   const waiting = !["connecting", "pairing", "connected", "reconnecting"].includes(state.status);
-  connectButton.hidden = !waiting;
+  const elsewhere =
+    state.status === "linked-elsewhere" ||
+    (state.status === "stopped" && state.reason === "replaced");
+  connectButton.hidden = !waiting || elsewhere;
+  linkHereButton.hidden = !elsewhere;
   statusLine.textContent =
     state.status === "connected" ? `Roy: ${state.user.name}` : `Roy: ${state.status}`;
 }
@@ -273,7 +286,7 @@ A status handler that never settles therefore holds the close, and Roy keeps the
 | `versionId` | The hub's content version. It is missing for a moment after the open, and a page has no need for it.            |
 
 `onReport` is called whenever `link.report` becomes another report, or none.
-That happens after the page's own open and close, after a status change, when [another tab](#several-tabs) opens a different report, and when a [reload](#reload) finds the report that this tab had open.
+That happens after the page's own open and close, after a status change, when [another window](#one-linked-window) takes the link, and when a [reload](#reload) finds the report that this tab had open.
 Use it to show whether the case on screen is linked to Roy.
 
 The report that `onReport` gives is not always the case on screen.
@@ -376,7 +389,7 @@ A retried sign must never create two final reports.
 The client helps for as long as the page lives.
 It does not run the handler again for an event id whose handler resolved, and it never runs two handlers at once.
 It does run the handler again for an event id whose handler threw, because that is how a user retries a failed sign.
-A page that was reloaded has no such memory, and two tabs that have the same report open each run their handler for the same event.
+A page that was reloaded has no such memory, and neither has a window that took the link over while a sign was unanswered.
 So the check belongs in the backend.
 
 ```ts
@@ -430,8 +443,13 @@ The client keeps the id of its open event in the tab's `sessionStorage`, and tak
 The report then carries the status and the text of the first open, which may be older than what the backend has stored, so the call on load is the better choice.
 When that report is not the case on screen, call `closeReport()` from `onReport`, as the sample under [the open report](#the-open-report) does.
 
+A reload is not a takeover, and needs no `takeOver`.
+The client keeps an identifier of its window in the tab's `sessionStorage` and names it each time it subscribes.
+The hub lets a window replace its own subscription, so the page gets through even when it loads again before the hub has seen its old socket close.
+A reconnect after a lost connection works the same way.
+
 The client takes back only the open event that this tab published, and it reads that id once, when `connect` is called.
-So a second link in the same tab, as in a frame of the same origin, does not take the report that the first one opens.
+Use one link per tab: a second one, as in a frame of the same origin, names the same window and so replaces the first.
 
 "This tab" means the tab, whatever page it now shows, since `sessionStorage` belongs to the tab and the origin and not to one page.
 Several things follow.
@@ -439,10 +457,13 @@ Several things follow.
 - After a navigation within the tab, as from the page of one case to the page of another, the new page takes back the report of the page before it.
   A page that calls `openReport` for its own case as soon as it has connected replaces that report without ever having it.
   A page that first waits for something, as the sample above waits for `loadStored`, has the earlier report in between, and `onReport` says so.
-- "Duplicate tab" copies `sessionStorage`, so the copy takes the report back too, and both tabs then have it open.
-- A window that a page opens with `window.open` starts with a copy of the opener's `sessionStorage`, unless it is opened with `noopener`.
-  By the HTML standard it then takes the report back as a duplicated tab does, which we have not tried.
 - A page in a sandboxed frame has no `sessionStorage`, and finds nothing after a reload.
+  It also gets a new window identifier with each load, so a load that comes before the hub has seen the old socket close is refused, and `link.connect()` then gets through.
+
+There is one known limit.
+"Duplicate tab" copies `sessionStorage`, and so does `window.open` unless the window is opened with `noopener`.
+The copy then counts as the same window: it replaces the original without a takeover and takes its report back, and the original stops with `replaced`.
+We have not tried the `window.open` case, which follows from the HTML standard.
 
 When a tab closes with a report open, Roy keeps the report until a subscriber opens another one or closes it.
 Until then no subscriber has the report open, and a sign that Roy sends fails at once, with that as the reason.
@@ -452,26 +473,45 @@ The open on load does not stop Roy from retrying a status change that it saw no 
 So a sign that the page was performing when it reloaded can reach the handler again after the reload, under the same `meta.eventId`, even though the backend has performed it.
 The backend's check for a repeated event id is the only thing that keeps that from signing twice.
 
-## Several tabs
+## One linked window
 
-Each tab of the subscriber is a subscriber of its own, with its own connection.
-All tabs of one origin in one browser share the pairing, so the user approves the website once.
+Roy is linked to one window at a time: one tab or window, of one website, on the whole machine.
+All tabs of one origin in one browser share the pairing, so the user approves the website once, yet only one of them holds the link.
 
-Roy has one report open at a time.
+A second window that connects is refused, and its state becomes `linked-elsewhere`.
+The window that holds the link notices nothing.
+The client does not ask again on its own.
+`link.connect()` asks again, and succeeds once the other window has closed or disconnected.
+`link.connect({ takeOver: true })` takes the link at once.
 
-- A tab that opens another report replaces the report of the first tab.
-  The first tab's link lets go: `link.report` becomes `undefined` and `onReport` is called.
-  The first tab should show that its case is no longer linked to Roy.
-  When its user returns to it, `openReport` takes Roy back to that case.
-- Two tabs that open the same report both have it open.
-  Each receives every draft and every status change, with the same event id, and each runs its handlers.
-  The backend's check for a repeated event id is what keeps a sign from happening twice.
-- A tab that does not have the report open answers Roy's updates as received only, which fails nothing.
-- When a tab closes the report that another tab also has open, the other tab's link lets go as well.
+Show `linked-elsewhere` in plain words, such as "Roy is linked in another window", with a "Link this window" button that takes over.
+The [states](#states) sample does that.
 
-This design is the part we are least sure of, and [the README](../README.md#feedback) asks for views on it.
+The window that lost the link stops with the reason `replaced`.
+Its link lets go of its report: `link.report` becomes `undefined` and `onReport` is called.
+It never connects again on its own, since two windows that did would take the link from each other without end.
+Show it as no longer linked, with the same "Link this window" button.
 
-A machine that several people are signed in to at once supports one running Roy at a time, whatever the number of tabs, as [hub address](../spec/protocol.md#hub-address) explains.
+Roy keeps its open report through a takeover, and the window that took over does not have it.
+That window calls `openReport` for its own case, as on any page load, which replaces the report or opens the same one again.
+Until it does, no subscriber has the report open, and a sign that Roy sends fails at once, with that as the reason.
+A status change that the replaced window left unanswered can reach the new window as a retry under the same `meta.eventId`, where the backend's [check for a repeated event id](#the-duplicate-rule) keeps it from happening twice.
+
+Pass `takeOver` only where a person chose this window.
+
+- From a click on "Link this window".
+- On load, in an application that opens each case in a window of its own: the window that just opened is the one its user works in, so it calls `connect({ interactive: false, takeOver: true })`.
+  The window of the case before it then shows that it is no longer linked.
+- Never from `onState`, in answer to `replaced` or `linked-elsewhere`.
+
+In an application with a worklist window beside a viewer window, only the window that holds the report should connect.
+The other one does not call `connect` at all, so that it neither holds the link nor asks for it.
+
+A [reload](#reload) is not a takeover, and its one known limit is a duplicated tab.
+
+Whether one linked window at a time fits is the part we are least sure of, and [the README](../README.md#feedback) asks for views on it.
+
+A machine that several people are signed in to at once supports one running Roy at a time, whatever the number of windows, as [hub address](../spec/protocol.md#hub-address) explains.
 
 ## The log
 

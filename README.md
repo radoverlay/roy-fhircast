@@ -175,7 +175,7 @@ Keep patient data, and anything else that is confidential, out of it.
 
 These questions are open, and your view on them is welcome:
 
-- Several tabs: does [one subscriber per tab](docs/client.md#several-tabs), with one report open at Roy, fit how your application uses tabs and windows?
+- Tabs and windows: how does your application use them, and does [one linked window at a time](docs/client.md#one-linked-window) fit it?
 - Reload: is [what a reload does](docs/client.md#reload) right, and what should happen to a report whose tab was closed?
 - Pairing: the [pairing design](spec/protocol.md#pairing-and-session) is waiting for an independent security review, and findings before that are welcome.
 - Extension URLs: should the two FHIR extensions under a RadOverlay URL, for a [case fact](spec/protocol.md#case-facts) and for the [status event of a close](spec/protocol.md#confirming-a-status-change), be shaped differently or be replaced by something that exists?
