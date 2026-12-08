@@ -43,7 +43,8 @@ The subscriber is the system of record.
 Patient data moves only between the subscriber's page and Roy on the same machine.
 Message contents are patient data, and neither side logs them.
 
-The hub allows several subscribers on one topic, though the first version expects one.
+A topic has one subscription at a time, so one window of one web application holds the link to Roy.
+[One subscription](#one-subscription) has the rules.
 
 ## Hub address
 
@@ -207,7 +208,7 @@ Roy shows them as plain text, with control characters removed and long values cu
 | `DiagnosticReport-open`   | The subscriber announces the case.             |
 | `DiagnosticReport-update` | Roy publishes report text and status.          |
 | `DiagnosticReport-close`  | The case left the screen, or a sign completed. |
-| `syncerror`               | A participant refused or failed.               |
+| `syncerror`               | The subscriber could not act on an event.      |
 | Content versions          | Order the updates, and show a missed one.      |
 | Get current context       | Recovery after a reconnect or a version gap.   |
 
@@ -249,6 +250,7 @@ The hub answers 400 to a request it cannot read, or one that names a topic other
 
 The subscriber sends a form-encoded `POST` to `hub.url` with `hub.channel.type=websocket`, `hub.mode=subscribe`, `hub.topic` and `hub.events`.
 `hub.events` is the event names joined by commas.
+Two more fields, `roy.window` and `roy.takeover`, are this link's own, and [one subscription](#one-subscription) says what they do.
 The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessable WebSocket address under `ws://127.0.0.1:44769/`.
 
 ```json
@@ -275,8 +277,64 @@ The hub sends a subscriber only the events named in its `hub.events`.
 
 FHIRcast requires `hub.lease_seconds`, but the subscription lasts as long as the socket, and the client does not renew it.
 When the hub ends a subscription, it sends a frame with `"hub.mode": "denied"`, the same `hub.topic` and `hub.events`, and an optional `hub.reason`, then closes the socket.
-It does so when the Roy session ends, and when Roy forgets the pairing that the subscription was made under.
+It does so when the Roy session ends, when Roy forgets the pairing that the subscription was made under, and when another subscription replaces this one.
 Forgetting a pairing also ends its tokens and its unused socket addresses, so a website that is no longer paired receives nothing more.
+
+### One subscription
+
+A topic has one subscription at a time, whichever window or website it comes from.
+A subscription begins with the hub's 202.
+It ends when its socket ends, when the hub ends it, or when its address was not opened within the 60 seconds.
+
+While a subscription exists, the hub answers 409 to another subscribe request, with a JSON body.
+
+```json
+{ "roy.reason": "taken", "hub.reason": "The topic already has a subscription." }
+```
+
+`roy.reason` is for the client, and `hub.reason` is a line for a developer.
+The client then tells the page that Roy is linked in another window, and does not try again on its own.
+The hub answers 400 to a subscribe request that it cannot read, whether or not a subscription exists.
+
+Two fields of the subscribe request, both optional, make it replace the subscription that exists, where the hub would otherwise answer 409.
+
+| Field          | Value                       | What the request replaces                                        |
+| -------------- | --------------------------- | ---------------------------------------------------------------- |
+| `roy.takeover` | `true`                      | Whatever subscription exists. This is a takeover.                |
+| `roy.window`   | An identifier of the window | The subscription that was made with the same identifier, if any. |
+
+A takeover is the page's choice, and the client never asks for one on its own.
+
+The client makes the window's identifier: a random string, kept in the tab's `sessionStorage` and sent with every subscribe request.
+A page that reloads, and a client that connects again after it lost its socket, so replace their own subscription, also when the hub has not yet seen the old socket end.
+What happens does not depend on which of the two the hub sees first.
+The identifier is not a credential: a subscribe request needs a token, and whoever holds a token can take over.
+A subscription that was made without `roy.window` is replaced by a takeover only.
+
+To replace a subscription, the hub ends it before it answers the request.
+It sends the `denied` frame with `"roy.reason": "replaced"` beside the other fields, and closes the socket.
+A subscription whose socket was not open yet loses its address.
+
+```json
+{
+  "hub.mode": "denied",
+  "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+  "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+  "hub.reason": "Another subscription replaced this one.",
+  "roy.reason": "replaced"
+}
+```
+
+The client of a replaced subscription stops, tells the page, and no longer has its report open.
+It does not connect again on its own, since two windows would then take the link from each other without end.
+Only its page can take the link back, with a takeover.
+
+Replacing the subscription changes nothing else at the hub.
+The open report stays open with its content, and the new subscription is sent the open event, like any new subscription.
+For an update that the earlier subscription had not answered, being replaced is the same as losing its socket.
+The update is left to the 10 seconds, after which a status change is not confirmed and can only be retried, as [one status change at a time](#one-status-change-at-a-time) says.
+A status change that was unresolved stays unresolved.
+A retry reaches the new subscription.
 
 ### Event delivery and answer
 
@@ -322,11 +380,12 @@ The hub ignores an answer whose `id` it does not know.
 
 The subscriber sends a JSON `POST` to `hub.url` with the same `{ timestamp, id, event }` envelope.
 The publisher makes the `id`, which must be unique, and the hub broadcasts the event under the same `id`.
-The hub answers 202 when it accepts the event, then broadcasts it to all subscribers, including the sender.
+The hub answers 202 when it accepts the event, then broadcasts it to the topic's subscription, which is usually the sender's own.
 A publisher treats any 2xx as accepted.
-A subscriber answers the broadcast of its own event with 200, and an open or a close from another subscriber with 202.
-It answers 403 to a `DiagnosticReport-update` from a subscriber, whatever it holds.
-In this version only Roy publishes updates, so no subscriber can change the report that another is asked to store or sign.
+Publishing needs a token and no subscription, so a window that was replaced can still publish until its token ends.
+A subscriber answers the broadcast of its own event with 200, and an open or a close that it did not publish with 202.
+Such an event is the open that the hub resends to a new subscription, or comes from a window that held the subscription before.
+The hub answers 403 to a `DiagnosticReport-update` from a subscriber, whatever it holds, since in this version only Roy publishes updates.
 It broadcasts nothing for an event it rejects.
 The hub answers 202 to an event whose name it does not know, and does not broadcast it.
 
@@ -388,9 +447,9 @@ An open replaces whatever was open before, and the hub assigns it a new `context
 If it names a different report, the hub drops the shared content of the earlier one, and no close is implied or sent.
 If it names the report that is already open, the hub keeps the shared content, and a status change of that report stays as it was, pending or not.
 
-A subscriber that has a report open lets go of it when another subscriber's open names a different report.
-From then on it does not have the report open: it answers 202 to updates, and publishes no close for it.
-When another subscriber opens the same report, both have it open.
+A subscriber that has a report open lets go of it when an open that it did not publish names a different report.
+Such an open may have been on its way from a window that held the subscription before.
+From then on the subscriber does not have the report open: it answers 202 to updates, and publishes no close for it.
 
 ### DiagnosticReport-update
 
@@ -442,9 +501,9 @@ How often Roy sends one is Roy's choice and not part of this protocol.
 
 The subscriber handles updates one at a time, in the order they arrive.
 It answers 400 to an update it cannot read.
-It answers 202 to an update for a report that it does not have open, since another subscriber may have it open.
+It answers 202 to an update for a report that it does not have open.
 A report whose close it is about to publish, or has published, counts as not open, even before the hub has the close.
-A 409 or a 5xx would say that the update failed, which this subscriber cannot know.
+A 409 or a 5xx would say that it tried and could not, and it has not tried.
 
 ### DiagnosticReport-close
 
@@ -461,7 +520,7 @@ The client does this, so a status handler that never settles holds the close for
 
 After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
 
-A subscriber lets go of its report in the same way when another subscriber's close names it.
+A subscriber lets go of its report in the same way when a close that it did not publish names it.
 
 A close from the subscriber wins over edits that Roy has not published yet.
 Roy cannot publish an update for the closed report, as for any report that is not open.
@@ -528,7 +587,7 @@ Carries one `OperationOutcome` under the key `operationoutcome`.
 
 ```json
 {
-  "timestamp": "2026-01-15T14:02:22.000Z",
+  "timestamp": "2026-01-15T14:05:52.000Z",
   "id": "c1d7a3f2-64a9-4a8e-b0a1-7d2f5e9c3b18",
   "event": {
     "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
@@ -542,16 +601,16 @@ Carries one `OperationOutcome` under the key `operationoutcome`.
             {
               "severity": "warning",
               "code": "processing",
-              "diagnostics": "The subscriber did not answer in time.",
+              "diagnostics": "The report could not be stored.",
               "details": {
                 "coding": [
                   {
                     "system": "https://fhircast.hl7.org/events/syncerror/eventid",
-                    "code": "0d4c9998-3a6f-4d2e-9a3f-6b1f0c2e7a10"
+                    "code": "5b0f6f0a-91c5-4a55-8a0e-0c6f3f1e2d77"
                   },
                   {
                     "system": "https://fhircast.hl7.org/events/syncerror/eventname",
-                    "code": "DiagnosticReport-open"
+                    "code": "DiagnosticReport-update"
                   },
                   {
                     "system": "https://fhircast.hl7.org/events/syncerror/subscriber",
@@ -569,19 +628,14 @@ Carries one `OperationOutcome` under the key `operationoutcome`.
 ```
 
 The codings name the event the error is about and the subscriber that failed, by the `client.name` it gave when pairing.
-A coding is left out when there is nothing to name, as for a lost socket.
+A coding is left out when there is nothing to name.
 `diagnostics` is a short reason for a person and holds no patient data.
 
-The hub sends one to the other subscribers on the topic in three cases.
-
-- A subscriber's socket ends for any reason other than the hub ending the subscription, including a page that closes it on purpose.
-- A subscriber answers an open or close with an error status.
-- A subscriber does not answer an open or close in time.
-
-As in FHIRcast, the hub sends none for an answer to an update.
+A subscriber may publish one, for an event it answered 202 and then could not act on.
+The hub sends none of its own.
+In FHIRcast a hub tells the other subscribers when one fails or goes away, and a topic here has no other subscriber.
 Roy shares the hub's process and sees each answer, or the lack of one, directly.
 
-A subscriber may publish one itself, for an event it answered 202 and then could not act on.
 For Roy, a `syncerror` that names a status event of the open report fails that status change, whoever sent it.
 One that names no event fails the status change that is pending or was not confirmed in time, though it does not [resolve](#one-status-change-at-a-time) it.
 One that names another event, such as a draft, changes nothing for Roy.
@@ -704,22 +758,18 @@ A `syncerror` counts when it names the status event, or names no event at all.
 A 200 that arrives after the 10 seconds still confirms.
 
 All of this holds for every status event of the open report, not only the latest.
-After a status change has failed, Roy may publish another under a new `id`, while a second subscriber still performs the first.
+After a status change has failed, Roy may publish another under a new `id`, while the subscriber performs the first after all.
 A 200 to the earlier event, or a close that names it, then confirms the earlier event.
 Roy takes the report as changed by that event, and publishes nothing more for it.
 
-### Several subscribers
+### An update that nobody acts on
 
-Roy combines the answers of every subscriber that the hub sent the update to.
+A 202 says that the subscriber does not have the report open, so nobody acts on the update.
+Roy then does not wait for the 10 seconds.
 
-- A 200 from any subscriber confirms the update.
-- An error status from any subscriber fails it, with that subscriber's reason.
-  Since a subscriber without the report answers 202, an error comes from one that has it open.
-- A 202 settles nothing while another subscriber has yet to answer.
-- Once every subscriber has answered and none answered 200 or an error, Roy does not wait for the 10 seconds.
-  A status change fails at once, with the reason that no subscriber has the report open.
-  A draft counts as received, which tells Roy that it arrived and not that it is stored.
-- An update that the hub could send to no subscriber fails at once in the same way.
+- A status change fails at once, with the reason that no subscriber has the report open.
+- A draft counts as received, which tells Roy that it arrived and not that it is stored.
+- An update that the hub could send to no subscription fails at once in the same way.
 
 A subscriber that loses its socket before it answers leaves the update to the 10 seconds.
 A 200 that follows a failure still confirms, as one that follows the 10 seconds does.
@@ -742,7 +792,7 @@ Roy may only retry the identical event.
 
 A status change fails for certain in two ways: a subscriber answers the status event with an error status, or a `syncerror` names it.
 Either says that the change was not performed.
-The same holds when the status event, on its first publication, reached no subscriber that has the report open: every subscriber answered 202, or none was connected.
+The same holds when the status event, on its first publication, reached no subscriber that has the report open: the subscriber answered 202, or none was connected.
 An unresolved status change is resolved by one of these, or by what confirms it: a 200, however late, or a close that names the status event.
 
 Nothing else resolves it.
@@ -798,9 +848,12 @@ When the hub answers 401 to a request that carries the token, the client starts 
 ### Lost socket
 
 1. The client starts a new session, waiting longer after each failed attempt.
-2. It subscribes again.
+2. It subscribes again, with the same `roy.window`, so that the hub replaces the earlier subscription if it still holds it.
 3. The hub confirms the subscription and resends the current open event, if there is one.
 4. When the client has a report open, it calls [get current context](#get-current-context).
+
+In step 2 the hub may answer 409, because another window took the link while this one was away.
+The client then stops trying, as [one subscription](#one-subscription) says.
 
 A new session returns the same `hub.topic` for as long as the Roy session lasts.
 A different `hub.topic` means Roy restarted and the hub holds no context.
@@ -821,16 +874,21 @@ If the change succeeds after the socket dropped, the client still publishes the 
 A page that reloads loses its socket and its state, while the hub still holds the report it opened.
 The page cannot say in time that it is going away, so it publishes no close.
 
-The client keeps the `id` of its latest accepted open event in the tab's `sessionStorage`, and removes it when the report is no longer open.
+A reload is not a takeover.
+The page subscribes with the `roy.window` that the tab keeps in `sessionStorage`, which replaces the subscription from before the reload if the hub still holds it, as [one subscription](#one-subscription) says.
+
+The client also keeps the `id` of its latest accepted open event in the tab's `sessionStorage`, and removes it when the report is no longer open.
 The stored value is an event `id` and nothing else.
 When the hub resends an open event after the reload, and its `id` is the stored one, the client has that report open again.
 It takes the case from the resent event and the version from [get current context](#get-current-context), and answers the event with 200.
 
 The client takes back only the open event that this tab published.
-An open under any other `id` belongs to another subscriber or another tab, and is answered with 202.
+An open under any other `id` belongs to another window, and is answered with 202.
+So a window that takes the link over does not take the report of the window before it.
+It opens its own case, which replaces that report.
 
 The tab is not the page.
-`sessionStorage` belongs to the tab and the origin, so the page that takes the report back may be another one than the page that opened it: after a navigation within the tab, in a duplicated tab, or in a window that the page opened.
+`sessionStorage` belongs to the tab and the origin, so the page that takes the report back may be another one than the page that opened it, as after a navigation within the tab.
 That page may show another case, or none.
 So the client tells the page which report it has taken back, and the page compares it with what is on screen.
 The client never closes a report at the hub on its own after a reload.
@@ -839,6 +897,11 @@ Until it does, updates for the report that was taken back reach the page, each n
 
 The resent open carries the status and the text of the first broadcast.
 A page that stored drafts or a status since then opens the report again with what it has stored.
+
+One limit is known.
+A copy of a tab's `sessionStorage` holds both the window's identifier and the `id` of the open event.
+"Duplicate tab" makes such a copy, and so may a window that the page opens.
+The copy then counts as the same window: when it subscribes it replaces the original's subscription without a takeover, and it takes the original's report back.
 
 ## Several studies on one report
 
@@ -863,9 +926,12 @@ Event names compare without regard to case, as in FHIRcast.
 | Subscription lease                             | `hub.lease_seconds` is sent and not enforced. A subscription lasts as long as its socket.             |
 | A subscriber that does not answer              | FHIRcast says the hub shall unsubscribe it. This hub keeps it, so that Roy can retry a status change. |
 | Answer frame                                   | May carry `message` beside `id` and `status`.                                                         |
+| Several subscribers on a topic                 | FHIRcast lets a hub have many. This hub has [one subscription](#one-subscription) per topic.          |
+| A subscribe request while one is subscribed    | Refused with 409, unless it carries `roy.takeover` or the `roy.window` of the subscription.           |
+| Subscribe request and `denied` frame           | The request may carry `roy.window` and `roy.takeover`, and the frame `roy.reason`.                    |
 | Unsubscribe                                    | There is no `hub.mode` of `unsubscribe`. A subscriber ends its subscription by closing the socket.    |
 | Renewing a subscription                        | Not offered. Each subscribe request gives a new address, which accepts one socket within 60 seconds.  |
-| `syncerror` for a lost subscriber              | Sent whenever a socket ends, also when the subscriber closed it on purpose.                           |
+| `syncerror` from the hub                       | Not sent. FHIRcast has a hub tell the other subscribers of one that failed or went away.              |
 | An event name the hub does not know            | Accepted with 202 and not broadcast.                                                                  |
 | Who may publish an update                      | Only Roy. A subscriber's update is answered 403.                                                      |
 | `patient` in an update                         | Required, as a reference.                                                                             |
@@ -882,6 +948,7 @@ Event names compare without regard to case, as in FHIRcast.
 | Roy opening a report                                                        | The subscriber always opens.                                         |
 | Accessions added or removed while a report is open                          | See [several studies on one report](#several-studies-on-one-report). |
 | Several reports open at once                                                | One open report per topic.                                           |
+| Several subscribers on a topic, as for a worklist beside a PACS             | Deferred. The rules for combining their answers are not defined.     |
 | `UserLogout`, `UserHibernate`, `Home-open`                                  | No need yet.                                                         |
 
 ## References
