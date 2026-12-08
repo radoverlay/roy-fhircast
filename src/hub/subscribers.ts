@@ -18,6 +18,7 @@ type Subscription = {
   events: string;
   /** The origin that subscribed, which alone may open the socket. */
   origin: string;
+  pairingId: string;
 };
 
 type Subscriber = Subscription & {
@@ -171,10 +172,15 @@ export function createSubscribers(options: Options) {
 
     list: () => [...subscribers].map(({ info }) => info),
 
-    /** Ends every subscription with a denial frame, as when the Roy session ends. */
-    end(reason: string) {
-      endpoints.clear();
-      for (const subscriber of subscribers) {
+    /**
+     * Ends the subscriptions under one pairing, or all of them, with a denial frame, as when
+     * the Roy session ends.
+     */
+    end(reason: string, pairingId?: string) {
+      const ending = (subscription: Subscription) =>
+        pairingId === undefined || subscription.pairingId === pairingId;
+      endpoints.clear(ending);
+      for (const subscriber of [...subscribers].filter(ending)) {
         const denial: DenialFrame = {
           "hub.mode": "denied",
           "hub.topic": topicId(),

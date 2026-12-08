@@ -117,6 +117,13 @@ test("a forgotten pairing answers 401 until the subscriber pairs again", async (
   const kept = await connect(hub);
   const forgotten = await connect(hub);
   hub.fail.forgetPairing(forgotten.pairing.pairingId);
+  // The socket under the forgotten pairing ends, so that the website receives nothing more.
+  expect(await forgotten.next()).toMatchObject({
+    kind: "denial",
+    frame: { "hub.reason": "The pairing was forgotten." },
+  });
+  await forgotten.closed;
+  expect(hub.subscribers).toHaveLength(1);
   expect((await currentContext(hub, kept.session)).context).toEqual([]);
   await expect(currentContext(hub, forgotten.session)).rejects.toThrow("401");
   await expect(startSession(hub, forgotten.pairing)).rejects.toThrow("401");

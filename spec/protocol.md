@@ -223,7 +223,9 @@ The hub sends a subscriber only the events named in its `hub.events`.
 ```
 
 FHIRcast requires `hub.lease_seconds`, but the subscription lasts as long as the socket, and the client does not renew it.
-When the hub ends a subscription, as when the Roy session ends, it sends a frame with `"hub.mode": "denied"`, the same `hub.topic` and `hub.events`, and an optional `hub.reason`, then closes the socket.
+When the hub ends a subscription, it sends a frame with `"hub.mode": "denied"`, the same `hub.topic` and `hub.events`, and an optional `hub.reason`, then closes the socket.
+It does so when the Roy session ends, and when Roy forgets the pairing that the subscription was made under.
+Forgetting a pairing also ends its tokens and its unused socket addresses, so a website that is no longer paired receives nothing more.
 
 ### Event delivery and answer
 

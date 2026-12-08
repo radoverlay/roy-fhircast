@@ -119,7 +119,8 @@ export async function startHub(options: HubOptions = {}) {
     ) {
       return { status: 400 };
     }
-    const id = subscribers.reserve({ info: infoOf(session), events, origin: session.origin });
+    const { origin: from, pairingId } = session;
+    const id = subscribers.reserve({ info: infoOf(session), events, origin: from, pairingId });
     const endpoint = `ws://127.0.0.1:${port}${SOCKET_PATH}${id}`;
     return { status: 202, body: { "hub.channel.endpoint": endpoint } };
   }
@@ -315,8 +316,14 @@ export async function startHub(options: HubOptions = {}) {
       },
       /** While set, the session answer carries a `hubProof` that does not verify. */
       wrongHubProof: (on: boolean) => sessions.setWrongHubProof(on),
-      /** Forgets one pairing, or all of them, so the next session answers 401. */
-      forgetPairing: (pairingId?: string) => sessions.forget(pairingId),
+      /**
+       * Forgets one pairing, or all of them: its subscriptions end, and the next session
+       * answers 401.
+       */
+      forgetPairing: (pairingId?: string) => {
+        sessions.forget(pairingId);
+        subscribers.end("The pairing was forgotten.", pairingId);
+      },
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
       /** Sends every subscriber a frame of the caller's making, to test what it tolerates. */

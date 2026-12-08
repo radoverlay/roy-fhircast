@@ -4,7 +4,15 @@
   "given": ["02-session-start"],
   "steps": [
     { "actor": "roy", "action": "forget-pairings" },
-    { "actor": "roy", "action": "drop-socket" },
+    {
+      "actor": "hub",
+      "frame": {
+        "hub.mode": "denied",
+        "hub.topic": { "$var": "topic" },
+        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+        "hub.reason": { "$like": "The pairing was forgotten." }
+      }
+    },
     { "actor": "hub", "socket": "closed" },
     {
       "actor": "subscriber",

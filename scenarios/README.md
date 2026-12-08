@@ -131,7 +131,7 @@ Each harness maps them to the controls of its own hub and editor.
 | `retry`                                      | Roy publishes the latest status change again, as the same event.                        |
 | `drop-socket`                                | The subscriber's socket is cut, as a lost connection would.                             |
 | `drop-socket-after-next-event`               | The socket is cut right after the hub has sent the next event on it.                    |
-| `forget-pairings`                            | The hub forgets every pairing.                                                          |
+| `forget-pairings`                            | The hub forgets every pairing, which ends the subscriptions under them.                 |
 | `wrong-hub-proof`                            | From now on the hub's session answers carry a `hubProof` that does not verify.          |
 | `send-frame`                                 | The hub sends `frame` on the socket as it is, whatever it holds.                        |
 
