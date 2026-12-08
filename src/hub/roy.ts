@@ -28,6 +28,9 @@ type Update<A extends Action = Action> = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
+const isStatusChange = (update: Update): update is Update<StatusAction> =>
+  update.action !== "draft";
+
 type Options = {
   topic: Topic;
   /** Sends the event to the subscribers, and gives how many it was sent to. */
@@ -38,7 +41,8 @@ type Options = {
 
 /** The report editor's side: it publishes updates and learns how each one ended. */
 export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) {
-  // Holds each update that is pending, and the current status change.
+  // Holds each draft that is pending, and every status change of the open report. An earlier
+  // status change stays, since a late 200 or a close that names it still confirms it.
   const updates = new Map<string, Update>();
   let statusChange: Update<StatusAction> | undefined;
 
@@ -73,13 +77,24 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     if (outcome.result !== "failed") update.unresolved = outcome.result === "unconfirmed";
     update.resolve?.(outcome);
     emit({ type: "outcome", outcome });
-    if (update !== statusChange) updates.delete(update.event.id);
-    else if (topic.report) emitReport();
+    if (!isStatusChange(update)) {
+      updates.delete(update.event.id);
+      return;
+    }
+    // The change that was performed is the one that counts, also when Roy published another
+    // one after it had failed.
+    if (outcome.result === "confirmed" && update.reportId === topic.report?.id) {
+      statusChange = update;
+    }
+    if (update === statusChange && topic.report) emitReport();
   }
 
-  function setStatusChange(next?: Update<StatusAction>) {
-    if (statusChange && statusChange.result !== "pending") updates.delete(statusChange.event.id);
-    statusChange = next;
+  /** Lets go of every status change, and gives them for a last word on how each ended. */
+  function forget() {
+    statusChange = undefined;
+    const changes = [...updates.values()].filter(isStatusChange);
+    for (const { event } of changes) updates.delete(event.id);
+    return changes;
   }
 
   function prepare<A extends Action>(action: A, text?: string): Update<A> {
@@ -148,7 +163,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     /** Publishes a status change, with the given text or else the current one. */
     setStatus: async (action: StatusAction, text = topic.report?.text): Promise<Outcome> => {
       const update = prepare(action, action === "discard" ? undefined : text);
-      setStatusChange(update);
+      statusChange = update;
       return publish(update);
     },
 
@@ -204,17 +219,17 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
         name === EVENTS.close
           ? contextEntries(envelope.event.context, "report")[0]?.resource
           : undefined;
-      const change = statusChange;
-      if (change && change.reportId !== topic.report?.id) {
+      if (statusChange && statusChange.reportId !== topic.report?.id) {
         // The report closed, or an open replaced it by another.
-        const eventId = change.event.id;
-        setStatusChange();
-        if (closed?.id === change.reportId && statusEventOf(closed) === eventId) {
+        const named = closed?.id === statusChange.reportId ? statusEventOf(closed) : undefined;
+        for (const change of forget()) {
+          const eventId = change.event.id;
           // Only a close that names the status event proves the change. The stored status
           // alone does not, since the report may have had that status before.
-          settle(change, { eventId, result: "confirmed", by: "close" });
-        } else if (change.result === "pending") {
-          settle(change, { eventId, result: "unconfirmed", closed: true });
+          if (eventId === named) settle(change, { eventId, result: "confirmed", by: "close" });
+          else if (change.result === "pending") {
+            settle(change, { eventId, result: "unconfirmed", closed: true });
+          }
         }
       }
       emitReport();
@@ -230,8 +245,8 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
 
     /** Forgets the status change, and settles what is pending as not confirmed. */
     reset() {
-      setStatusChange();
-      for (const update of updates.values()) {
+      for (const update of [...forget(), ...updates.values()]) {
+        if (update.result !== "pending") continue;
         settle(update, { eventId: update.event.id, result: "unconfirmed" });
       }
     },

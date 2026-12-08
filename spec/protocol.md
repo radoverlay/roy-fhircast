@@ -565,8 +565,9 @@ As in FHIRcast, the hub sends none for an answer to an update.
 Roy shares the hub's process and sees each answer, or the lack of one, directly.
 
 A subscriber may publish one itself, for an event it answered 202 and then could not act on.
-For Roy, a `syncerror` fails the pending status change when it names that status event or names no event, whoever sent it.
-One that names another event changes nothing for Roy.
+For Roy, a `syncerror` that names a status event of the open report fails that status change, whoever sent it.
+One that names no event fails the status change that is pending or was not confirmed in time, though it does not [resolve](#one-status-change-at-a-time) it.
+One that names another event, such as a draft, changes nothing for Roy.
 A subscriber answers a `syncerror` with 200.
 
 ## Report content
@@ -684,6 +685,11 @@ A close that names the status event confirms the change even after it failed or 
 Roy never takes a 202 as the confirmation of a status change.
 A `syncerror` counts when it names the status event, or names no event at all.
 A 200 that arrives after the 10 seconds still confirms.
+
+All of this holds for every status event of the open report, not only the latest.
+After a status change has failed, Roy may publish another under a new `id`, while a second subscriber still performs the first.
+A 200 to the earlier event, or a close that names it, then confirms the earlier event.
+Roy takes the report as changed by that event, and publishes nothing more for it.
 
 ### Several subscribers
 

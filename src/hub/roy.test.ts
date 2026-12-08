@@ -511,3 +511,48 @@ test("a late 200 still confirms a change that was not confirmed in time", async 
     result: "confirmed",
   });
 });
+
+/** A sign that one subscriber refused, and a second sign that Roy then published. */
+async function signedTwice() {
+  await start();
+  const slow = await subscribe(hub, subscriber.session);
+  await slow.event();
+  const first = hub.setStatus("sign", "alt");
+  const event = await subscriber.event();
+  subscriber.answer(event.id, 409);
+  expect((await first).result).toBe("failed");
+  const second = hub.setStatus("sign", "neu");
+  expect((await slow.event()).id).toBe(event.id);
+  return { slow, event, second, next: await subscriber.event() };
+}
+
+test("a late 200 confirms an earlier status change, after which nothing more is published", async () => {
+  const { slow, event, second, next } = await signedTwice();
+  const observed = watch(hub);
+  // The other subscriber had the report open too, and its backend was slow.
+  slow.answer(event.id);
+  expect((await observed.next("outcome")).outcome).toMatchObject({
+    eventId: event.id,
+    result: "confirmed",
+  });
+  subscriber.answer(next.id, 409);
+  expect((await second).result).toBe("failed");
+  expect(hub.report?.statusChange).toEqual({
+    eventId: event.id,
+    action: "sign",
+    result: "confirmed",
+  });
+  await expect(hub.sendText("neu")).rejects.toThrow("Roy publishes nothing more");
+});
+
+test("a close that names an earlier status change confirms that one", async () => {
+  const { event, second, next } = await signedTwice();
+  const observed = watch(hub);
+  await close("final", event.id);
+  expect((await observed.next("outcome")).outcome).toEqual({
+    eventId: event.id,
+    result: "confirmed",
+    by: "close",
+  });
+  expect(await second).toEqual({ eventId: next.id, result: "unconfirmed", closed: true });
+});
