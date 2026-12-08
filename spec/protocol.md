@@ -89,10 +89,31 @@ On every page load.
 2. The client verifies `hubProof`. A failure means something else is listening on the port, and the client stops.
 3. The subscriber sends `POST /session/confirm` with `{ pairingId, hubNonce, clientProof, user }`.
    The hub answers `{ "hub.url", "hub.topic", access_token, expires_in, protocolVersion, user, app }`.
-4. The hub answers 401 to an unknown `pairingId`, and the subscriber pairs again.
+4. The hub answers 401 to an unknown `pairingId` or a `clientProof` that does not verify, and the subscriber pairs again.
+
+A `hubNonce` works once, and the hub answers 401 to one it did not issue or has already confirmed.
+The client then starts the session again from step 1.
 
 The subscriber then uses `access_token` as the bearer token on subscribe, publish and get-context.
 The hub creates the topic, one per Roy session.
+
+Requests and answers on these endpoints are JSON, with `Content-Type: application/json`.
+`user` is `{ name, email }` in both directions.
+`app` is `{ name, version }` and describes Roy, as `client` in the pair request describes the subscriber.
+`protocolVersion` is the version the hub chose from the `protocolVersions` of the pair request.
+This document is version 0.
+
+```json
+{
+  "hub.url": "http://127.0.0.1:44769/hub",
+  "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+  "access_token": "Zm9yLWV4YW1wbGUtb25seQ",
+  "expires_in": 3600,
+  "protocolVersion": 0,
+  "user": { "name": "Robin Example", "email": "robin@example.org" },
+  "app": { "name": "Roy Desktop", "version": "1.0.0" }
+}
+```
 
 ### Proofs
 
