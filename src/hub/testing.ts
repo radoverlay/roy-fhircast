@@ -17,6 +17,7 @@ import type {
   User,
 } from "../protocol/messages.ts";
 import { type Frame, parseFrame } from "../protocol/parse.ts";
+import type { HubEvent } from "./types.ts";
 import { clientProof, importSecret, randomToken, verifyHubProof } from "../protocol/proof.ts";
 
 /** The origin that requests carry unless a test names another. */
@@ -214,4 +215,38 @@ export async function currentContext(
     token: session.access_token,
   });
   return answer(response);
+}
+
+type OfType<T extends HubEvent["type"]> = Extract<HubEvent, { type: T }>;
+
+function isType<T extends HubEvent["type"]>(event: HubEvent, type: T): event is OfType<T> {
+  return event.type === type;
+}
+
+/** Collects a hub's observer events, so a test can await the next one of a type. */
+export function watch(hub: { observe(listener: (event: HubEvent) => void): () => void }) {
+  const events: HubEvent[] = [];
+  const waiting: { type: HubEvent["type"]; resolve: (event: HubEvent) => void }[] = [];
+  const stop = hub.observe((event) => {
+    const index = waiting.findIndex(({ type }) => type === event.type);
+    if (index === -1) events.push(event);
+    else waiting.splice(index, 1)[0]?.resolve(event);
+  });
+
+  return {
+    /** Events that were observed and not taken with `next`. */
+    events,
+    stop,
+
+    /** The next event of a type, in order, waiting for it if need be. */
+    async next<T extends HubEvent["type"]>(type: T): Promise<OfType<T>> {
+      const index = events.findIndex((event) => event.type === type);
+      const event =
+        index === -1
+          ? await new Promise<HubEvent>((resolve) => waiting.push({ type, resolve }))
+          : events.splice(index, 1)[0];
+      if (!event || !isType(event, type)) throw new Error(`Expected a ${type} event.`);
+      return event;
+    },
+  };
 }
