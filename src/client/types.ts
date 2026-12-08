@@ -11,6 +11,8 @@ import type { Fetch, LoopbackPermission } from "./loopback.ts";
 export type StopReason =
   /** `link.disconnect()` was called. */
   | "disconnected"
+  /** Another window took the link over. Only `link.connect({ takeOver: true })` takes it back. */
+  | "replaced"
   /** Something other than Roy is listening at the hub address. */
   | "wrong-hub-proof"
   /** The user declined the pairing at Roy's prompt. */

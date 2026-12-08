@@ -52,9 +52,14 @@ export type SubscribeRequest = {
   "hub.events": string;
   /** Identifies the window that subscribes, which may replace its own earlier subscription. */
   "roy.window"?: string;
+  /** Replaces whatever subscription the topic has. */
+  "roy.takeover"?: "true";
 };
 
 export type SubscribeResponse = { "hub.channel.endpoint": string };
+
+/** The body of the 409 to a subscribe request, while the topic has another subscription. */
+export type SubscribeRefusal = { "roy.reason": "taken"; "hub.reason"?: string };
 
 export type ConfirmationFrame = {
   "hub.mode": "subscribe";
@@ -68,6 +73,8 @@ export type DenialFrame = {
   "hub.topic": string;
   "hub.events": string;
   "hub.reason"?: string;
+  /** Another subscription replaced this one, so the client must not connect again on its own. */
+  "roy.reason"?: "replaced";
 };
 
 export type ContextEntry<R extends Resource = Resource> = {

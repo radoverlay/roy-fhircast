@@ -147,7 +147,7 @@ export function createReports(connection: Connection) {
    * The open event that the tab had published when this link began, which is before a reload.
    * Read once, since another link of the same tab, as in a frame, writes to the same storage.
    */
-  const openBefore = ownOpen.get();
+  let openBefore = ownOpen.get();
 
   const handlers = {
     text: slot<ReportTextHandler>(),
@@ -384,6 +384,17 @@ export function createReports(connection: Connection) {
 
     /** Roy restarted: the hub holds no report, so an open one is published again. */
     restarted: () => setAtHub(undefined),
+
+    /**
+     * Another window took the link, and the hub's report is no longer this link's.
+     * Its earlier opens are forgotten, so that taking the link back publishes the page's
+     * report again, whatever the hub then resends.
+     */
+    replaced() {
+      published.clear();
+      openBefore = undefined;
+      setAtHub(undefined);
+    },
 
     // Async, so that facts of the wrong shape reject too, as a page in plain JavaScript may
     // pass them.

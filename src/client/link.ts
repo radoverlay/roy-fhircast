@@ -259,8 +259,14 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   function received(from: Socket, data: unknown) {
     if (from !== socket || typeof data !== "string") return;
     const frame = parseFrame(data);
-    // The hub ended the subscription, as when the Roy session ends.
-    if (frame?.kind === "denial") return lost(from);
+    if (frame?.kind === "denial") {
+      // The hub ended the subscription, as when the Roy session ends.
+      if (frame.frame["roy.reason"] !== "replaced") return lost(from);
+      // Another window took the link. Connecting again would take it back, and the two windows
+      // would go on taking it from each other, so this one waits for its page.
+      halt({ status: "stopped", reason: "replaced" });
+      return reports.replaced();
+    }
     if (frame?.kind !== "event") return;
     const event = frame.frame;
     log({ what: "event", name: event.event["hub.event"], id: event.id });
