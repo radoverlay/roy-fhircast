@@ -708,6 +708,7 @@ What it may publish afterwards depends on how the status change ended.
 
 | The status change     | What Roy may publish for that report                             |
 | --------------------- | ---------------------------------------------------------------- |
+| Confirmed             | Nothing more, until the report is closed.                        |
 | Failed for certain    | Drafts, a [retry](#retry), and a status change under a new `id`. |
 | Not confirmed in time | Only a retry of that status event.                               |
 
@@ -729,6 +730,12 @@ After a subscriber has answered 200 to a status change, it answers 409 to every 
 An update that was already on its way must not be performed on a report whose status has changed.
 Otherwise a draft could be stored as `partial` over a signed report, or a second sign under another `id` could make a second final report.
 The subscriber never passes such an update to its backend.
+
+Roy holds to the same rule from its side.
+Once a status change is confirmed, Roy publishes nothing more for that report, whether or not the close has arrived.
+A subscriber's memory of the change may be gone by then: a page that reloads between its 200 and its close takes the report back as open, and would store a draft over the signed report.
+An open of the same report does not lift the rule.
+Only a close does, after which a new open starts afresh, as for an addendum.
 
 ### Retry
 

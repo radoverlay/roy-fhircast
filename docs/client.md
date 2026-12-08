@@ -326,6 +326,7 @@ Resolve only once the report is stored and queued for delivery.
 The client then tells Roy that the action is done, and closes the report with the new status.
 `onReport` is called with `undefined`, and the case should leave the screen.
 From the moment the handler resolves, the client refuses every later update for that report without calling a handler, so no late draft can land on a signed report.
+Roy sends none either once it has the answer, which also covers a page that reloads before its close has left.
 
 Without a handler the client answers a status change with an error, and Roy shows that the subscriber does not handle status changes.
 

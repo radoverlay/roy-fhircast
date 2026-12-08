@@ -152,6 +152,34 @@ test("a 200 to a sign confirms it", async () => {
   expect((await observed.next("report")).report).toBeUndefined();
 });
 
+test("after a confirmed change Roy publishes nothing more for the report", async () => {
+  await start();
+  const sign = hub.setStatus("sign", "Befund");
+  subscriber.answer((await subscriber.event()).id);
+  await sign;
+  const NOTHING = "Roy publishes nothing more";
+  await expect(hub.sendText("neu")).rejects.toThrow(NOTHING);
+  await expect(hub.setStatus("addendum", "neu")).rejects.toThrow(NOTHING);
+
+  // The page reloads before its close, and opens the report again with what it has stored.
+  const signed = buildCase({ ...CASE_FACTS, report: { id: "report-1", status: "final" } });
+  const open = () =>
+    publish(hub, subscriber.session, buildEvent(hub.topic, EVENTS.open, openContext(signed)));
+  await open();
+  subscriber.answer((await subscriber.event()).id);
+  await expect(hub.sendText("neu")).rejects.toThrow(NOTHING);
+  expect(subscriber.frames).toEqual([]);
+
+  // Once the report was closed, a new open starts afresh, as for an addendum.
+  await close("final");
+  await subscriber.event();
+  await open();
+  subscriber.answer((await subscriber.event()).id);
+  const addendum = hub.setStatus("addendum", "Nachtrag");
+  subscriber.answer((await subscriber.event()).id);
+  expect(await addendum).toMatchObject({ result: "confirmed" });
+});
+
 test("a status change carries the current text, and a discard carries none", async () => {
   await start();
   const preliminary = hub.setStatus("preliminary");

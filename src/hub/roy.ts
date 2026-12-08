@@ -89,6 +89,11 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     // behind it could land on a report that is already signed.
     const change = statusChange?.reportId === open.id ? statusChange : undefined;
     if (change?.result === "pending") throw new Error("A status change is pending.");
+    // Nothing follows a change that was performed, also when the close has yet to arrive: a
+    // page that reloads in between has forgotten the change, and would store a draft over it.
+    if (change?.result === "confirmed") {
+      throw new Error("The status of the report has changed, so Roy publishes nothing more.");
+    }
     // It may have been performed, or may yet be, and nothing must land on top of it.
     if (change?.unresolved) {
       throw new Error("The status change is not confirmed, so Roy can only retry it.");

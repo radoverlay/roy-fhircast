@@ -17,7 +17,7 @@ type BrowserFetch = {
   /** Each call so far, as a method and a path. */
   requests: string[];
   /** May answer a call in the hub's place. */
-  intercept?: (line: string) => Response | undefined;
+  intercept?: (line: string) => Response | Promise<Response> | undefined;
 };
 
 /** A `fetch` as a page at `origin` has it, with a view of its calls. */

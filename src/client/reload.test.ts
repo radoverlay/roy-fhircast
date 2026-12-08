@@ -135,3 +135,20 @@ test("a report that the page closed is not found again after a reload", async ()
   expect(await observed.next("answer")).toMatchObject({ status: 202 });
   expect(link.report).toBeUndefined();
 });
+
+test("a page reloaded between its 200 and its close gets no draft over the signed report", async () => {
+  const { hub, kept, first } = await tab();
+  first.link.onReportStatus(() => {});
+  // The page goes away while its close is on the way, and the close never arrives.
+  first.browser.intercept = (line) => (line === "POST /hub" ? new Promise(() => {}) : undefined);
+  expect(await hub.setStatus("sign")).toMatchObject({ result: "confirmed" });
+  first.link.disconnect();
+
+  // The reloaded page has forgotten the sign, and would store a draft as it did before.
+  const { link } = await client(kept);
+  const texts: string[] = [];
+  link.onReportText((text) => void texts.push(text));
+  await expect.poll(() => link.report?.id).toBe("report-1");
+  await expect(hub.sendText("Befund drei")).rejects.toThrow("Roy publishes nothing more");
+  expect(texts).toEqual([]);
+});
