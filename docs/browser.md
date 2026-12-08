@@ -60,7 +60,10 @@ Only the following has been seen in a real browser, with the [example page](../e
   A hub that came back with a new topic got the open report again, with the status and the text that the page had stored.
 - The page at `http://127.0.0.1:8000` behaved as the one at `http://localhost:8000` did: it was a secure context, it showed no prompt, and it made a pairing of its own.
 - A second tab of the same origin started its session under the pairing of the first, with no prompt in Roy.
-  That was seen before a topic was limited to one subscription, and the refusal of a second window has not been tried in a browser.
+  It was refused the subscription and showed `linked-elsewhere`, and the first tab stayed connected.
+- A click on "Link this window" in the second tab connected it, and the first tab showed `stopped` with `replaced` and stayed so.
+  The same click in the first tab took the link back, and its case was open at Roy again.
+- A reload of the tab that held the link connected again with no takeover.
 - After the hub forgot the pairing, both a connected page and a page that loaded ended in `pairing-needed` with `not-recognized`, and sent no pairing request until a click.
 - After a reload the tab found its open event id in `sessionStorage`, and a draft and a sign that the hub sent right behind the socket's confirmation were handled.
   They reached the page about 4 ms before the open that the page published on load reached the hub.
@@ -69,7 +72,7 @@ Only the following has been seen in a real browser, with the [example page](../e
   The tool that read the console does not show the browser's own lines for a failed request, so those were not checked.
 
 A public HTTPS page, the permission prompt itself, an iframe, a managed browser and every other browser remain untried.
-So do a second window, a takeover, and a duplicated tab, which the [guide](client.md#one-linked-window) describes.
+So does a duplicated tab, which the [guide](client.md#reload) describes.
 
 ## What to observe on a public page
 
