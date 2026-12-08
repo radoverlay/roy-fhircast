@@ -10,7 +10,7 @@ import type { Hub } from "../hub/hub.ts";
 import { ORIGIN } from "../hub/testing.ts";
 import { loadScenarios, scenariosFor } from "./load.ts";
 import { startStandIn } from "./roy.ts";
-import { createQueue, Divergence, run, sleep } from "./run.ts";
+import { createQueue, Divergence, run, sleep, type Wire } from "./run.ts";
 import type { Intent } from "./types.ts";
 import { watchSubscriber } from "./watch.ts";
 
@@ -38,11 +38,14 @@ function clientWindow(hub: Hub, keyStore: KeyStore) {
   const calls = createQueue<{ resolve: () => void; reject: (error: Error) => void }>();
   const handle = () => new Promise<void>((resolve, reject) => calls.push({ resolve, reject }));
   let client: Promise<TestClient> | undefined;
+  /** The sockets of every page that the window has loaded: one from before a reload still closes. */
+  const sockets: TestClient["socket"][] = [];
   /** What a reload of the page keeps. */
   const kept = { keyStore, storage: memoryStorage() };
 
   function load(takeOver?: boolean) {
-    client = connectClient(hub, { ...kept, takeOver }).then((connected) => {
+    client = connectClient(hub, { ...kept, takeOver }, { holdCloses: true }).then((connected) => {
+      sockets.push(connected.socket);
       connected.link.onReportText(handle);
       connected.link.onReportStatus(handle);
       return connected;
@@ -92,7 +95,7 @@ function clientWindow(hub: Hub, keyStore: KeyStore) {
     }
   }
 
-  return { perform, disconnect: async () => (await client)?.link.disconnect() };
+  return { perform, sockets, disconnect: async () => (await client)?.link.disconnect() };
 }
 
 test.concurrent.each(scenariosFor("client"))(
@@ -104,8 +107,25 @@ test.concurrent.each(scenariosFor("client"))(
     // The windows of one browser share its key store, and each has a storage of its own.
     const keyStore = memoryKeyStore();
     const windows = { first: clientWindow(hub, keyStore), second: clientWindow(hub, keyStore) };
+    let disconnects = 0;
+    hub.observe(({ type }) => {
+      if (type === "disconnect") disconnects++;
+    });
+    const sockets = () => Object.values(windows).flatMap((window) => window.sockets);
+    const closed = () => sockets().reduce((sum, socket) => sum + socket.closed, 0);
     try {
-      const wire = watchSubscriber(hub, bindings, WAITS);
+      const watched = watchSubscriber(hub, bindings, WAITS);
+      const wire: Wire = {
+        ...watched,
+        // The client learns that its socket closed at the step that has it, and not before. So
+        // a page that acts at an earlier step has a client that takes the socket for open, and
+        // one that acts at a later step has a client that knows.
+        async socketCloses() {
+          await watched.socketCloses();
+          await until(() => closed() >= disconnects, "the client's socket did not close");
+          for (const socket of sockets()) socket.tellCloses();
+        },
+      };
       const page = (intent: Intent) => windows[intent.window ?? "first"].perform(intent);
       expect(await run(scenario, { wire, roy, page })).toBeUndefined();
     } finally {

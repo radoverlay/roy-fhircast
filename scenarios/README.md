@@ -105,6 +105,13 @@ A runner that plays the subscriber fails when a frame from the hub is left over 
 When the subscriber closes the socket, the hub has seen it close before the next step.
 A runner that plays the subscriber waits for the closing handshake to be sure of that.
 
+When the hub closes the socket, or the connection is cut, the subscriber learns of it at the step where the socket closes, and not before.
+A connection that is cut without a word is noticed late, so for a while a subscriber acts as if its socket were still open.
+Where the step stands says which a scenario shows.
+What the page does at an earlier step, it does without knowing that the socket is gone, and what it does at a later step, it does knowing.
+A runner that drives the client keeps the close from the client until that step.
+A person at a page cannot act before the browser has noticed, so a scenario where the page acts first does not list `page`.
+
 ### Intents
 
 A subscriber step may carry `intent`, which says what the page does at that step.
