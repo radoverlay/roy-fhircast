@@ -102,6 +102,21 @@ test("a tab never takes a report that it did not open itself", async () => {
   expect(published()).toEqual([]);
 });
 
+test("a link never takes a report that another link of its tab opens", async () => {
+  const hub = await start();
+  // Same-origin frames of one tab share the pairing and the tab's storage.
+  const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
+  const idle = await client(kept);
+  const other = await client(kept);
+  const observed = watch(hub);
+  await other.link.openReport(CASE);
+
+  const answers = [await observed.next("answer"), await observed.next("answer")];
+  expect(new Set(answers.map((answer) => answer.status))).toEqual(new Set([200, 202]));
+  expect(idle.link.report).toBeUndefined();
+  expect(other.link.report?.id).toBe("report-1");
+});
+
 test("a report that the page closed is not found again after a reload", async () => {
   const { hub, kept, first } = await tab();
   await first.link.closeReport();

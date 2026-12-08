@@ -143,6 +143,11 @@ export function createReports(connection: Connection) {
   const closers: (() => void)[] = [];
   /** The opens and closes this link published, by event id, to know its own broadcasts. */
   const published = new Map<string, OpenReport>();
+  /**
+   * The open event that the tab had published when this link began, which is before a reload.
+   * Read once, since another link of the same tab, as in a frame, writes to the same storage.
+   */
+  const openBefore = ownOpen.get();
 
   const handlers = {
     text: slot<ReportTextHandler>(),
@@ -262,7 +267,7 @@ export function createReports(connection: Connection) {
    * very open event that this tab published. Nothing else is ever adopted.
    */
   function adopt(event: EventEnvelope): OpenReport | undefined {
-    if (atHub || event.id !== ownOpen.get()) return undefined;
+    if (atHub || event.id !== openBefore) return undefined;
     const resources = caseOf(event.event.context);
     if (!resources) return undefined;
     const report = { resources, openId: event.id, opened: deferred() };
