@@ -150,6 +150,10 @@ This document is version 0.
 The same holds on page load, on a reconnect and when a token is renewed.
 The client never pairs on its own, since a pairing raises a prompt in Roy, and since a 401 does not show who answered.
 
+The pairing that follows the user's request trusts whatever is listening on the port at that moment.
+Nothing in the exchange shows that it is Roy: if another program answers, the page pairs with that program and sends it the open report.
+The notice to the user is the only defence on this path, so a page must show it in words that say what changed and what to check: Roy did not recognize this browser, and the user should connect again only if Roy itself then asks to approve the website.
+
 ### Proofs
 
 Each nonce is 32 random bytes as base64url without padding, which is 43 characters.

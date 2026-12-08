@@ -174,7 +174,8 @@ In `connected`, `user` is who is signed in to Roy and `app` describes Roy, each 
 | `not-recognized` | This browser holds a pairing that the hub says it does not know. The client keeps it until a new one succeeds. |
 
 With `not-recognized`, either Roy has forgotten the pairing or something other than Roy answered.
-Tell the user so, and let them connect again from a click.
+Tell the user so, in words that say what changed, and let them connect again from a click.
+That click makes a new pairing with whatever is listening on Roy's port, and nothing in the exchange shows that it is Roy.
 They should go on only if Roy then shows its prompt, as [what the proofs show](../spec/protocol.md#what-the-proofs-show) explains.
 
 In `unreachable`, a `permission` of `granted` means that Roy is not running, or is not installed, which the page cannot tell apart.

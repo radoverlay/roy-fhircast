@@ -1,5 +1,6 @@
 // Drives the stand-in hub by hand: `pnpm run hub`, then `help`.
-// It prints event names, ids and statuses, and never the contents of a message.
+// It prints event names, ids and statuses, and never a report, a patient or a study. Of what
+// a subscriber sends it prints the name it pairs under and the reason it gives for a failure.
 
 import { clearLine, createInterface, cursorTo } from "node:readline";
 import { parseArgs } from "node:util";

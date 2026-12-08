@@ -63,7 +63,8 @@ pnpm run hub
 
 It listens at `http://127.0.0.1:44769` and shows a prompt for driving Roy by hand.
 Type `help` for the commands: send report text, `sign`, `preliminary`, `addendum`, `discard`, `retry`, approve or deny a pairing, and trigger failures such as a dropped socket or a Roy restart.
-It prints event names, ids and statuses, and never the contents of a message.
+It prints event names, ids and statuses, and never a report, a patient or a study.
+Of what a subscriber sends it prints only what Roy shows its user: the name that the subscriber pairs under, and the reason that it gives when an update fails.
 
 | Flag                          | Meaning                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------ |

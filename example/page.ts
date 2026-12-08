@@ -153,7 +153,7 @@ function describe(state: LinkState): string {
     case "pairing-needed":
       return state.reason === "not-paired"
         ? "not paired with this browser yet"
-        : "Roy no longer recognizes this browser, so connect again only if Roy then asks you";
+        : "did not recognize this browser. Either Roy forgot the pairing, or something other than Roy answered. Connecting again pairs with whatever answers, so go on only if Roy itself then asks you to approve this website";
     case "permission-needed":
       return "the browser may ask for permission to reach Roy";
     case "permission-denied":
