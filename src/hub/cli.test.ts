@@ -28,13 +28,29 @@ async function printed(pattern: RegExp) {
 
 const type = (line: string) => child.stdin.write(`${line}\n`);
 
-test("the prompt drives Roy by hand and prints no contents", async () => {
+/** Starts the prompt on a free port, and gives the address it listens at. */
+async function start(...flags: string[]) {
   const cli = fileURLToPath(new URL("cli.ts", import.meta.url));
-  child = spawn(process.execPath, [cli, "--port", "0", "--origin", origin]);
+  output = "";
+  child = spawn(process.execPath, [cli, "--port", "0", "--origin", origin, ...flags]);
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     output += chunk;
   });
-  const hub = { origin: (await printed(/listening at (\S+),/))?.[1] ?? "" };
+  return { origin: (await printed(/listening at (\S+),/))?.[1] ?? "" };
+}
+
+test("a pairing request that timed out does not take the next decision", async () => {
+  const hub = await start("--pairing-timeout", "0.1");
+  await expect(pair(hub, { origin })).rejects.toThrow("408");
+  await printed(/pairing request by \S+ timed out/);
+  const pairing = pair(hub, { origin });
+  await printed(/timed out[^]*pairing requested by/);
+  type("approve");
+  expect((await pairing).pairingId).toBeTruthy();
+});
+
+test("the prompt drives Roy by hand and prints no contents", async () => {
+  const hub = await start();
 
   const pairing = pair(hub, { origin });
   await printed(/pairing requested by https:\/\/subscriber\.example\.org \(Example Worklist\)/);

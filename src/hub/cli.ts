@@ -12,6 +12,7 @@ const { values: flags } = parseArgs({
     port: { type: "string", default: "44769" },
     origin: { type: "string", multiple: true, default: [] },
     pairing: { type: "string", default: "ask" },
+    "pairing-timeout": { type: "string", default: "60" },
     pairings: { type: "string" },
   },
 });
@@ -35,10 +36,17 @@ function print(line: string) {
 
 const decisions: ((approved: boolean) => void)[] = [];
 
-function ask({ origin, client }: PairingRequest) {
+function ask({ origin, client, signal }: PairingRequest) {
   print(`pairing requested by ${origin} (${client.name}): approve or deny`);
   return new Promise<boolean>((resolve) => {
     decisions.push(resolve);
+    // A request that timed out must not take the next approve or deny.
+    signal.addEventListener("abort", () => {
+      const index = decisions.indexOf(resolve);
+      if (index === -1) return;
+      decisions.splice(index, 1);
+      print(`pairing request by ${origin} timed out`);
+    });
   });
 }
 
@@ -47,6 +55,7 @@ const hub = await startHub({
   port: Number(flags.port),
   allowedOrigins: flags.origin,
   pairing: pairing === "approve" || pairing === "deny" || pairing === "timeout" ? pairing : ask,
+  pairingTimeoutMs: Number(flags["pairing-timeout"]) * 1000,
   pairingsFile: flags.pairings,
   log: ({ what, name, id, status }) =>
     print([what, name, id, status].filter((part) => part !== undefined).join(" ")),
@@ -106,8 +115,8 @@ const commands: Record<string, { help: string; run: (argument: string) => unknow
     help: "publish the failed or unconfirmed status change again, under the same id",
     run: () => follow("retry", hub.retry()),
   },
-  approve: { help: "approve the pending pairing", run: () => decisions.shift()?.(true) },
-  deny: { help: "deny the pending pairing", run: () => decisions.shift()?.(false) },
+  approve: { help: "approve the oldest pending pairing", run: () => decisions.shift()?.(true) },
+  deny: { help: "deny the oldest pending pairing", run: () => decisions.shift()?.(false) },
   drop: { help: "cut every socket now", run: hub.fail.dropSockets },
   "drop-next": { help: "cut the socket right after the next event", run: hub.fail.dropOnNextEvent },
   offline: {

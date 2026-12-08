@@ -63,11 +63,12 @@ test("a pairing callback decides, knowing the website", async () => {
     },
   });
   expect(await pairStatus()).toBe(200);
-  expect(asked).toEqual([{ origin: ORIGIN, client }]);
+  expect(asked).toMatchObject([{ origin: ORIGIN, client }]);
   decision = Promise.resolve(false);
   expect(await pairStatus()).toBe(403);
   decision = new Promise(() => {});
   expect(await pairStatus()).toBe(408);
+  expect(asked.at(-1)?.signal.aborted).toBe(true);
 });
 
 test("a pair request the hub cannot read answers 400", async () => {

@@ -44,12 +44,13 @@ It listens at `http://127.0.0.1:44769` and shows a prompt for driving Roy by han
 Type `help` for the commands: send report text, sign, sign as preliminary, add an addendum, discard, retry, approve or deny a pairing, and trigger failures such as a dropped socket or a Roy restart.
 It prints event names, ids and statuses, and never the contents of a message.
 
-| Flag                | Meaning                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `--port <number>`   | Listen on another port. `0` picks a free one.                                        |
-| `--origin <origin>` | Allow an origin beside `http://localhost` and `http://127.0.0.1`. May be repeated.   |
-| `--pairing <mode>`  | `ask` at the prompt, which is the default, or always `approve`, `deny` or `timeout`. |
-| `--pairings <file>` | Keep pairings in a JSON file, so that they survive a restart of the stand-in.        |
+| Flag                          | Meaning                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| `--port <number>`             | Listen on another port. `0` picks a free one.                                        |
+| `--origin <origin>`           | Allow an origin beside `http://localhost` and `http://127.0.0.1`. May be repeated.   |
+| `--pairing <mode>`            | `ask` at the prompt, which is the default, or always `approve`, `deny` or `timeout`. |
+| `--pairing-timeout <seconds>` | How long a pairing request waits for a decision. Defaults to 60.                     |
+| `--pairings <file>`           | Keep pairings in a JSON file, so that they survive a restart of the stand-in.        |
 
 Tests start the same hub in process with `startHub` from `src/hub/hub.ts`, and `src/hub/testing.ts` has helpers that pair, start a session and subscribe.
 

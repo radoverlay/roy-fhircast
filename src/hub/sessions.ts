@@ -5,7 +5,8 @@ import { hubProof, importSecret, randomToken, verifyClientProof } from "../proto
 import type { Reply } from "./http.ts";
 import type { PairingStore } from "./pairings.ts";
 
-export type PairingRequest = { origin: string; client: App };
+/** `signal` aborts when nobody decided in time, and the prompt can go. */
+export type PairingRequest = { origin: string; client: App; signal: AbortSignal };
 
 /** A callback stands for the prompt that names the website, and resolves to the user's decision. */
 export type PairingPolicy =
@@ -42,15 +43,15 @@ export function createSessions(options: Options) {
   let wrongHubProof = false;
 
   /** Undefined when nobody decides in time. */
-  function decide(request: PairingRequest): Promise<boolean | undefined> {
+  function decide(request: Omit<PairingRequest, "signal">): Promise<boolean | undefined> {
     const { policy } = options;
     if (policy === "approve" || policy === "deny") return Promise.resolve(policy === "approve");
     // An abort timer does not keep the process alive, so none is left to clear.
+    const signal = AbortSignal.timeout(options.pairingTimeoutMs);
     const timeout = new Promise<undefined>((resolve) => {
-      const signal = AbortSignal.timeout(options.pairingTimeoutMs);
       signal.addEventListener("abort", () => resolve(undefined));
     });
-    return policy === "timeout" ? timeout : Promise.race([policy(request), timeout]);
+    return policy === "timeout" ? timeout : Promise.race([policy({ ...request, signal }), timeout]);
   }
 
   // A pairing belongs to the origin the user approved.
