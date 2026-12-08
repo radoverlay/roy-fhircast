@@ -263,7 +263,7 @@ export async function startHub(options: HubOptions = {}) {
       /** Cuts the sockets that receive the next event, right after it is sent and unanswered. */
       dropOnNextEvent: () => subscribers.dropOnNextEvent(),
       /** While offline the hub refuses connections, as when Roy is not running. */
-      async offline(on: boolean) {
+      offline: async (on: boolean) => {
         if (!on) return server.listening ? undefined : listen();
         subscribers.drop();
         return unlisten();
@@ -275,7 +275,7 @@ export async function startHub(options: HubOptions = {}) {
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
       /** Roy restarts: subscriptions end, and the next session has a new, empty topic. */
-      restart() {
+      restart: () => {
         subscribers.end("The Roy session ended.");
         sessions.reset();
         roy.reset();

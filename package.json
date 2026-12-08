@@ -6,6 +6,7 @@
   "scripts": {
     "check": "oxfmt --check && oxlint",
     "format": "oxfmt",
+    "hub": "node src/hub/cli.ts",
     "prepare": "prek install",
     "test": "vitest run",
     "typecheck": "tsc"
