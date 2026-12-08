@@ -18,5 +18,5 @@
     "noImplicitReturns": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "*.ts"]
+  "include": ["src", "example", "*.ts"]
 }

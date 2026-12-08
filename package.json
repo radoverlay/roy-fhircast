@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "oxfmt --check && oxlint",
+    "example": "node --disable-warning=ExperimentalWarning example/server.ts",
     "format": "oxfmt",
     "hub": "node src/hub/cli.ts",
     "prepare": "prek install",
