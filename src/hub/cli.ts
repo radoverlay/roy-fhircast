@@ -10,7 +10,6 @@ import { scenariosFor } from "../scenarios/load.ts";
 import { replay } from "../scenarios/replay.ts";
 import { pairingDesk } from "../scenarios/roy.ts";
 import { startHub } from "./hub.ts";
-import { printable } from "./printable.ts";
 import type { PairingRequest } from "./sessions.ts";
 import type { Outcome } from "./types.ts";
 
@@ -102,6 +101,15 @@ let stopping = false;
 
 function prompt() {
   if (!closed && process.stdout.isTTY) terminal.prompt(true);
+}
+
+/**
+ * Makes a line that holds strings a peer chose safe to print: control and format characters
+ * go, so that a name cannot start a line of its own or move the cursor, and a long line is cut.
+ */
+function printable(line: string) {
+  const clean = line.replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
+  return clean.length > 300 ? `${clean.slice(0, 300)}...` : clean;
 }
 
 function print(line: string) {
