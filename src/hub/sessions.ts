@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION } from "../protocol/constants.ts";
 import type { App, SessionConfirmResponse, User } from "../protocol/messages.ts";
-import { isObject } from "../protocol/parse.ts";
+import { isApp, isObject, isUser } from "../protocol/parse.ts";
 import { hubProof, importSecret, randomToken, verifyClientProof } from "../protocol/proof.ts";
 import { createExpiring } from "./expiring.ts";
 import type { Reply } from "./http.ts";
@@ -29,14 +29,6 @@ type Options = {
   /** The part of the session answer that describes the hub and Roy. */
   describe: () => Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "user" | "app">;
 };
-
-function isApp(value: unknown): value is App {
-  return isObject(value) && typeof value.name === "string" && typeof value.version === "string";
-}
-
-function isUser(value: unknown): value is User {
-  return isObject(value) && typeof value.name === "string" && typeof value.email === "string";
-}
 
 /** A nonce as the spec has it: 32 bytes as base64url without padding. */
 const NONCE = /^[A-Za-z0-9_-]{43}$/;

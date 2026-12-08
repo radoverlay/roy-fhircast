@@ -1,11 +1,13 @@
 import { EVENTS, type EventName } from "./constants.ts";
 import type {
   AnswerFrame,
+  App,
   ConfirmationFrame,
   ContextEntry,
   CurrentContext,
   DenialFrame,
   EventEnvelope,
+  User,
 } from "./messages.ts";
 
 // These parsers check only the fields this link relies on.
@@ -19,6 +21,14 @@ export type Frame =
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isApp(value: unknown): value is App {
+  return isObject(value) && typeof value.name === "string" && typeof value.version === "string";
+}
+
+export function isUser(value: unknown): value is User {
+  return isObject(value) && typeof value.name === "string" && typeof value.email === "string";
 }
 
 function isContext(value: unknown): value is ContextEntry[] {

@@ -9,7 +9,7 @@ import type {
   SubscribeRequest,
   SubscribeResponse,
 } from "../protocol/messages.ts";
-import { parseCurrentContext, parseFrame } from "../protocol/parse.ts";
+import { isApp, isUser, parseCurrentContext, parseFrame } from "../protocol/parse.ts";
 import { indexedDbKeyStore, type StoredPairing } from "./keys.ts";
 import { loopbackFetch, loopbackPermission, Unreachable } from "./loopback.ts";
 import { createReports } from "./reports.ts";
@@ -62,6 +62,12 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     permission = loopbackPermission,
     log = () => {},
   } = options;
+  // Otherwise the hub would refuse the pairing or the session with a 400, which says less.
+  if (!isApp(app) || !isUser(user)) {
+    throw new TypeError(
+      "connect needs `app` with a name and a version, and `user` with a name and an email.",
+    );
+  }
   const { storage = tabStorage() } = options;
   const openKey = `roy-fhircast.open:${hub}`;
   const request = loopbackFetch(options.fetch ?? ((url, init) => fetch(url, init)));

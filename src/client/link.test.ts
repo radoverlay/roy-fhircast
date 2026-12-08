@@ -26,6 +26,16 @@ test("the first connection pairs, starts a session and subscribes", async () => 
   expect((await keyStore.get(hub.origin))?.key.extractable).toBe(false);
 });
 
+test("connect rejects when it is not told the application or the user", async () => {
+  const hub = await start();
+  await client();
+  const message = /connect needs `app` .* and `user`/;
+  await expect(client({ user: Object({ name: "Kim Example" }) })).rejects.toThrow(message);
+  await expect(client({ app: Object({ name: "Example Worklist" }) })).rejects.toThrow(message);
+  await expect(client({ user: undefined })).rejects.toThrow(TypeError);
+  expect(hub.subscribers).toHaveLength(1);
+});
+
 test("a pairing that is denied or not decided stops the link", async () => {
   let hub = await start({ pairing: "deny" });
   const denied = await client();
