@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A scenario: the expected exchange between a subscriber, the hub and Roy",
+  "type": "object",
+  "required": ["title", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "title": { "type": "string" },
+    "consumers": {
+      "description": "Who the scenario applies to when it runs on its own. All three when left out.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "enum": ["hub", "client", "page"] }
+    },
+    "given": {
+      "description": "Scenarios whose steps run first, in this order, each after its own.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+  },
+  "$defs": {
+    "pattern": { "description": "Any JSON, in which an object with a $ key is a matcher." },
+    "intent": {
+      "description": "What the page does at this step.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["do"],
+          "additionalProperties": false,
+          "properties": { "do": { "enum": ["connect", "close", "succeed", "stall"] } }
+        },
+        {
+          "type": "object",
+          "required": ["do", "case"],
+          "additionalProperties": false,
+          "properties": { "do": { "const": "open" }, "case": { "type": "string" } }
+        },
+        {
+          "type": "object",
+          "required": ["do", "message"],
+          "additionalProperties": false,
+          "properties": { "do": { "enum": ["fail", "refuse"] }, "message": { "type": "string" } }
+        }
+      ]
+    },
+    "step": {
+      "oneOf": [
+        {
+          "description": "The subscriber sends an HTTP request.",
+          "type": "object",
+          "required": ["actor", "request"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "const": "subscriber" },
+            "intent": { "$ref": "#/$defs/intent" },
+            "request": {
+              "type": "object",
+              "required": ["method", "path"],
+              "additionalProperties": false,
+              "properties": {
+                "method": { "enum": ["GET", "POST"] },
+                "path": { "type": "string" },
+                "bearer": { "$ref": "#/$defs/pattern" },
+                "json": { "$ref": "#/$defs/pattern" },
+                "form": { "$ref": "#/$defs/pattern" }
+              }
+            }
+          }
+        },
+        {
+          "description": "The hub answers the latest request.",
+          "type": "object",
+          "required": ["actor", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "const": "hub" },
+            "response": {
+              "type": "object",
+              "required": ["status"],
+              "additionalProperties": false,
+              "properties": {
+                "status": { "type": "integer" },
+                "json": { "$ref": "#/$defs/pattern" }
+              }
+            }
+          }
+        },
+        {
+          "description": "The subscriber opens the WebSocket.",
+          "type": "object",
+          "required": ["actor", "socket", "url"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "const": "subscriber" },
+            "socket": { "const": "open" },
+            "url": { "$ref": "#/$defs/pattern" }
+          }
+        },
+        {
+          "description": "The hub's side of the WebSocket closes.",
+          "type": "object",
+          "required": ["actor", "socket"],
+          "additionalProperties": false,
+          "properties": { "actor": { "const": "hub" }, "socket": { "const": "closed" } }
+        },
+        {
+          "description": "The actor sends a frame on the WebSocket.",
+          "type": "object",
+          "required": ["actor", "frame"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "enum": ["hub", "subscriber"] },
+            "intent": { "$ref": "#/$defs/intent" },
+            "frame": { "$ref": "#/$defs/pattern" }
+          }
+        },
+        {
+          "description": "The page does something that puts nothing on the wire.",
+          "type": "object",
+          "required": ["actor", "intent"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "const": "subscriber" },
+            "intent": { "$ref": "#/$defs/intent" }
+          }
+        },
+        {
+          "description": "Roy, or its user, does something.",
+          "type": "object",
+          "required": ["actor", "action"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "const": "roy" },
+            "action": {
+              "enum": [
+                "approve-pairing",
+                "deny-pairing",
+                "ignore-pairing",
+                "send-text",
+                "sign",
+                "preliminary",
+                "addendum",
+                "discard",
+                "retry",
+                "drop-socket",
+                "drop-socket-after-next-event",
+                "forget-pairings",
+                "wrong-hub-proof",
+                "send-frame"
+              ]
+            },
+            "text": { "type": "string" },
+            "frame": { "$ref": "#/$defs/pattern" },
+            "refused": { "const": true }
+          }
+        },
+        {
+          "description": "Roy learns how an update ended.",
+          "type": "object",
+          "required": ["actor", "sees", "event"],
+          "additionalProperties": false,
+          "properties": {
+            "actor": { "const": "roy" },
+            "sees": { "enum": ["confirmed", "failed", "unconfirmed"] },
+            "event": { "$ref": "#/$defs/pattern" },
+            "reason": { "$ref": "#/$defs/pattern" }
+          }
+        }
+      ]
+    }
+  }
+}
