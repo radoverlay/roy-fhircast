@@ -312,6 +312,37 @@ FHIRcast asks only for a 4xx here.
 ### Get current context
 
 `GET {hub.url}/{hub.topic}` returns the open context and a `content` Bundle.
+
+```json
+{
+  "context.type": "DiagnosticReport",
+  "context.versionId": "b9574cb0-e9e4-4be3-9957-3bcb4a6e1a2c",
+  "context": [
+    { "key": "report", "resource": { "resourceType": "DiagnosticReport", "id": "report-1" } },
+    { "key": "patient", "resource": { "resourceType": "Patient", "id": "patient-1" } },
+    { "key": "study", "resource": { "resourceType": "ImagingStudy", "id": "study-1" } },
+    {
+      "key": "content",
+      "resource": {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [{ "resource": { "resourceType": "DiagnosticReport", "id": "report-1" } }]
+      }
+    }
+  ]
+}
+```
+
+`report`, `patient` and `study` are the resources from the open event, unchanged.
+The `content` Bundle holds the report as of the latest update, with its status and text, and its entries have no `request`.
+It has no entries until the first update.
+
+With no report open, the hub answers 200 with an empty context and no `context.versionId`.
+
+```json
+{ "context.type": "", "context": [] }
+```
+
 A subscriber calls it after a reconnect, or when a `context.priorVersionId` does not match the version it holds.
 
 ### syncerror
