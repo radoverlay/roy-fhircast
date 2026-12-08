@@ -3,7 +3,8 @@
 
 import { expect, test } from "vitest";
 import { Failure, Refusal } from "../client/reports.ts";
-import { connectClient, type TestClient } from "../client/testing.ts";
+import { memoryKeyStore } from "../client/keys.ts";
+import { connectClient, memoryStorage, type TestClient } from "../client/testing.ts";
 import type { Hub } from "../hub/hub.ts";
 import { ORIGIN } from "../hub/testing.ts";
 import { loadScenarios, scenariosFor } from "./load.ts";
@@ -24,17 +25,28 @@ function clientPage(hub: Hub) {
   const calls = createQueue<{ resolve: () => void; reject: (error: Error) => void }>();
   const handle = () => new Promise<void>((resolve, reject) => calls.push({ resolve, reject }));
   let client: Promise<TestClient> | undefined;
+  /** What a reload of the page keeps. */
+  const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
+
+  function load() {
+    client = connectClient(hub, kept).then((connected) => {
+      connected.link.onReportText(handle);
+      connected.link.onReportStatus(handle);
+      return connected;
+    });
+  }
 
   async function link() {
     if (!client) throw new Divergence("the scenario has the page act before it connects");
     return (await client).link;
   }
 
-  /** Ends a handler call as the step says. A call that stalls is left waiting. */
+  /** Ends a handler call as the step says. A call that stalls is left waiting for a later step. */
   async function answer(intent: Intent) {
     const call = await calls.take(WAITS.timeoutMs);
     if (!call) throw new Divergence("the client did not call the page's handler");
-    if (intent.do === "succeed") call.resolve();
+    if (intent.do === "stall") calls.items.unshift(call);
+    else if (intent.do === "succeed") call.resolve();
     else if (intent.do === "fail") call.reject(new Failure(intent.message));
     else if (intent.do === "refuse") call.reject(new Refusal(intent.message));
   }
@@ -49,11 +61,11 @@ function clientPage(hub: Hub) {
         void waiting.connect();
         return;
       }
-      client = connectClient(hub).then((connected) => {
-        connected.link.onReportText(handle);
-        connected.link.onReportStatus(handle);
-        return connected;
-      });
+      load();
+    } else if (intent.do === "reload") {
+      // The page goes away without a close, and comes back with nothing but its storage.
+      (await link()).disconnect();
+      load();
     } else if (intent.do === "open") {
       const opened = (await link()).openReport(cases[intent.case]?.facts ?? Object());
       // The wire shows what became of it.

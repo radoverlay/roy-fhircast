@@ -23,6 +23,10 @@
   },
   "$defs": {
     "pattern": { "description": "Any JSON, in which an object with a $ key is a matcher." },
+    "connection": {
+      "description": "The step takes place on the connection of a second subscriber.",
+      "const": "second"
+    },
     "intent": {
       "description": "What the page does at this step.",
       "oneOf": [
@@ -30,7 +34,7 @@
           "type": "object",
           "required": ["do"],
           "additionalProperties": false,
-          "properties": { "do": { "enum": ["connect", "close", "succeed", "stall"] } }
+          "properties": { "do": { "enum": ["connect", "close", "succeed", "stall", "reload"] } }
         },
         {
           "type": "object",
@@ -55,6 +59,7 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "const": "subscriber" },
+            "connection": { "$ref": "#/$defs/connection" },
             "intent": { "$ref": "#/$defs/intent" },
             "request": {
               "type": "object",
@@ -64,6 +69,7 @@
                 "method": { "enum": ["GET", "POST"] },
                 "path": { "type": "string" },
                 "bearer": { "$ref": "#/$defs/pattern" },
+                "origin": { "type": "string" },
                 "json": { "$ref": "#/$defs/pattern" },
                 "form": { "$ref": "#/$defs/pattern" }
               }
@@ -77,6 +83,7 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "const": "hub" },
+            "connection": { "$ref": "#/$defs/connection" },
             "response": {
               "type": "object",
               "required": ["status"],
@@ -95,6 +102,7 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "const": "subscriber" },
+            "connection": { "$ref": "#/$defs/connection" },
             "socket": { "const": "open" },
             "url": { "$ref": "#/$defs/pattern" }
           }
@@ -104,7 +112,11 @@
           "type": "object",
           "required": ["actor", "socket"],
           "additionalProperties": false,
-          "properties": { "actor": { "const": "hub" }, "socket": { "const": "closed" } }
+          "properties": {
+            "actor": { "const": "hub" },
+            "connection": { "$ref": "#/$defs/connection" },
+            "socket": { "const": "closed" }
+          }
         },
         {
           "description": "The actor sends a frame on the WebSocket.",
@@ -113,6 +125,7 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "enum": ["hub", "subscriber"] },
+            "connection": { "$ref": "#/$defs/connection" },
             "intent": { "$ref": "#/$defs/intent" },
             "frame": { "$ref": "#/$defs/pattern" }
           }
@@ -148,6 +161,8 @@
                 "drop-socket",
                 "drop-socket-after-next-event",
                 "forget-pairings",
+                "expire-tokens",
+                "restart",
                 "wrong-hub-proof",
                 "send-frame"
               ]

@@ -20,6 +20,8 @@ export class Divergence extends Error {}
 
 /** The subscriber's and the hub's steps, as one side of the wire performs or checks them. */
 export type Wire = {
+  /** Turns to the connection of the first subscriber, or of the second. */
+  use?(connection: "first" | "second"): void;
   /** `lenient` passes over what does not fit, where the scenario only sets the scene. */
   request(request: RequestSpec, lenient: boolean): Promise<void>;
   /** The hub's answer to the latest request. */
@@ -50,6 +52,7 @@ export type Run = {
 export function run(scenario: Scenario, { wire, roy, page, lenientGiven = false }: Run) {
   async function perform(step: Step) {
     const lenient = lenientGiven && step.given;
+    wire.use?.(step.connection ?? "first");
     if (step.intent) await page?.(step.intent);
     if ("action" in step) return roy.act(step);
     if ("sees" in step) return roy.sees(step);

@@ -84,6 +84,7 @@ A name in braces in the path stands for a variable, as in `/hub/{topic}`.
 `json` is the body, sent with `Content-Type: application/json`.
 `form` is the body as an object of fields, sent with `Content-Type: application/x-www-form-urlencoded`.
 Every request, and the WebSocket, carries the subscriber's `Origin`, which the hub must allow.
+`origin` gives one request another `Origin`, to show that the hub refuses it.
 
 A `response` is the hub's answer to the latest request step.
 Other steps may stand between the two, as when Roy's user approves a pairing.
@@ -95,6 +96,17 @@ A frame is one WebSocket message, as JSON.
 The hub's frames must arrive in the order of the steps, with no other frame between them.
 The same holds for the subscriber's frames when a subscriber is under test.
 Frames in one direction are not ordered against frames in the other, or against requests, beyond what the protocol itself forces.
+
+A runner that plays the subscriber fails when a frame from the hub is left over that no step has, also at the moment it opens the socket again.
+When a step opens the socket again, the earlier socket is closed first, and the hub has seen it close.
+
+### A second subscriber
+
+A step with `"connection": "second"` takes place on the connection of a second subscriber: its request, the answer to it, its socket, or a frame on that socket in either direction.
+Every other step belongs to the first subscriber.
+The variables are shared, so the second subscriber captures its token and its socket address under names of its own.
+Its pairing and session set `secret`, `clientNonce` and `hubNonce` anew, so the first subscriber starts no session after that.
+Only scenarios for a hub have such steps.
 
 ### Intents
 
@@ -111,7 +123,8 @@ A runner that drives a page performs the intent, and then expects the rest of th
 | `{ "do": "succeed" }`                 | Performs the update that Roy sent, a draft or a status change, with success.            |
 | `{ "do": "fail", "message": text }`   | Fails at the update, with this reason.                                                  |
 | `{ "do": "refuse", "message": text }` | Refuses the update, with this reason.                                                   |
-| `{ "do": "stall" }`                   | Does not finish the update, so that it stays unanswered.                                |
+| `{ "do": "stall" }`                   | Does not finish the update yet. A later step may still end it.                          |
+| `{ "do": "reload" }`                  | Reloads: the page goes away without a close, and connects again with what a tab keeps.  |
 
 The page begins to handle an update when it arrives, and ends it at the step with the intent.
 That is how a scenario says that a second draft arrives while the first is still being stored.
@@ -133,6 +146,8 @@ Each harness maps them to the controls of its own hub and editor.
 | `drop-socket`                                | The subscriber's socket is cut, as a lost connection would.                             |
 | `drop-socket-after-next-event`               | The socket is cut right after the hub has sent the next event on it.                    |
 | `forget-pairings`                            | The hub forgets every pairing, which ends the subscriptions under them.                 |
+| `expire-tokens`                              | Every token stops working, as when its time is up. Open sockets stay.                   |
+| `restart`                                    | Roy restarts: the subscriptions end, and the next session has a new, empty topic.       |
 | `wrong-hub-proof`                            | From now on the hub's session answers carry a `hubProof` that does not verify.          |
 | `send-frame`                                 | The hub sends `frame` on the socket as it is, whatever it holds.                        |
 
@@ -147,11 +162,12 @@ They occur only in scenarios that do not list `hub`, where they make the stand-i
 `sees` is how an update ended for Roy, by the rules in [confirming a status change](../spec/protocol.md#confirming-a-status-change).
 `event` is the `id` of the update.
 
-| `sees`        | Meaning                                                                                        |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `confirmed`   | A draft got any 2xx. A status change got a 200, or a close that carries the new status.        |
-| `failed`      | The update got an error status or a `syncerror`. `reason` is matched against the reason given. |
-| `unconfirmed` | Nothing came within the hub's time for an answer.                                              |
+| `sees`        | Meaning                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `confirmed`   | A draft got any 2xx. A status change got a 200, or a close that names the status event.       |
+| `failed`      | The update got an error status or a `syncerror`, or every subscriber answered a status change |
+|               | with 202. `reason` is matched against the reason given.                                       |
+| `unconfirmed` | Nothing came within the hub's time for an answer, or the report closed without the change.    |
 
 ## Patterns
 
@@ -253,16 +269,20 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 
 ## The scenarios
 
-| Files | Show                                                                                              |
-| ----- | ------------------------------------------------------------------------------------------------- |
-| `01`  | A pairing that is approved, denied, or not decided in time.                                       |
-| `02`  | A session with its subscription, a pairing the hub forgot, and a hub proof that is wrong.         |
-|       | After a forgotten pairing the subscriber pairs again only when its user asks.                     |
-| `03`  | Opening a report with one study, with several, and with existing draft text.                      |
-| `04`  | A draft that is stored, one that fails, and a second draft before the first is answered.          |
-| `05`  | Sign, preliminary, addendum and discard, each confirmed and closed.                               |
-| `06`  | A sign that is refused with a reason, one that gets no answer, and one retried under the same id. |
-| `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
-| `08`  | An update for a report that is not open, and an update based on a stale version.                  |
-| `09`  | An unknown event name and an unknown frame, from either side.                                     |
-| `10`  | A close from the page while Roy has unsent edits.                                                 |
+| Files | Show                                                                                               |
+| ----- | -------------------------------------------------------------------------------------------------- |
+| `01`  | A pairing that is approved, denied, or not decided in time.                                        |
+| `02`  | A session with its subscription, a pairing the hub forgot, and a hub proof that is wrong.          |
+|       | After a forgotten pairing the subscriber pairs again only when its user asks.                      |
+| `03`  | Opening a report with one study, with several, and with existing draft text.                       |
+| `04`  | A draft that is stored, one that fails, and a second draft before the first is answered.           |
+| `05`  | Sign, preliminary, addendum and discard, each confirmed and closed by a close that names it.       |
+| `06`  | A sign that is refused with a reason, one that gets no answer, and one retried under the same id.  |
+|       | A sign that a 202, a `syncerror` or an unrelated close does not confirm, and a late 200 that does. |
+|       | One status change at a time, and a new sign after a newer draft.                                   |
+| `07`  | A socket that drops while a draft is stored, and while a sign is performed.                        |
+|       | A reload of the page, a token that expired, and a restart of Roy.                                  |
+| `08`  | A close for a report that is not open, and an update that a subscriber publishes.                  |
+|       | An update for a report that the subscriber does not have open, and a second subscriber.            |
+| `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.   |
+| `10`  | A close from the page while Roy has unsent edits.                                                  |

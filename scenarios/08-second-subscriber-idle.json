@@ -1,0 +1,396 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "A second subscriber without the report answers 202, and the first one's 200 confirms the sign",
+  "consumers": ["hub"],
+  "given": ["04-draft-saved"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/pair",
+        "json": {
+          "client": {
+            "name": {
+              "$like": "Example Worklist"
+            },
+            "version": {
+              "$like": "1.0.0"
+            }
+          },
+          "protocolVersions": [0]
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "roy",
+      "action": "approve-pairing"
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "pairingId": {
+            "$new": "secondPairingId"
+          },
+          "secret": {
+            "$new": "secret"
+          }
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": {
+          "pairingId": {
+            "$var": "secondPairingId"
+          },
+          "clientNonce": {
+            "$new": "clientNonce"
+          }
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hubNonce": {
+            "$new": "hubNonce"
+          },
+          "hubProof": {
+            "$proof": "hub"
+          }
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session/confirm",
+        "json": {
+          "pairingId": {
+            "$var": "secondPairingId"
+          },
+          "hubNonce": {
+            "$var": "hubNonce"
+          },
+          "clientProof": {
+            "$proof": "client"
+          },
+          "user": {
+            "name": {
+              "$like": "Kim Example"
+            },
+            "email": {
+              "$like": "kim@example.org"
+            }
+          }
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hub.url": {
+            "$hub": "/hub"
+          },
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "access_token": {
+            "$new": "secondToken"
+          },
+          "expires_in": {
+            "$like": 3600
+          },
+          "protocolVersion": 0,
+          "user": {
+            "name": {
+              "$like": "Robin Example"
+            },
+            "email": {
+              "$like": "robin@example.org"
+            }
+          },
+          "app": {
+            "name": {
+              "$like": "Roy Desktop"
+            },
+            "version": {
+              "$like": "1.0.0"
+            }
+          }
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "secondToken"
+        },
+        "form": {
+          "hub.channel.type": "websocket",
+          "hub.mode": "subscribe",
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 202,
+        "json": {
+          "hub.channel.endpoint": {
+            "$new": "secondEndpoint"
+          }
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "subscriber",
+      "socket": "open",
+      "url": {
+        "$var": "secondEndpoint"
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "hub.mode": "subscribe",
+        "hub.topic": {
+          "$var": "topic"
+        },
+        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+        "hub.lease_seconds": {
+          "$like": 86400
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "openId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-open",
+          "context.versionId": {
+            "$var": "openVersion"
+          },
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "registered"
+              }
+            },
+            {
+              "key": "patient",
+              "resource": {
+                "$fixture": "cases.one-study.patient"
+              }
+            },
+            {
+              "key": "study",
+              "resource": {
+                "$fixture": "cases.one-study.studies.0"
+              }
+            }
+          ]
+        }
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "openId"
+        },
+        "status": 202
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "roy",
+      "action": "sign"
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$new": "statusId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": {
+            "$new": "statusVersion"
+          },
+          "context.priorVersionId": {
+            "$var": "version"
+          },
+          "context": [
+            {
+              "$fixture": "cases.one-study.update.report"
+            },
+            {
+              "$fixture": "cases.one-study.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.one-study.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "final",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "connection": "second",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "statusId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": {
+            "$var": "statusVersion"
+          },
+          "context.priorVersionId": {
+            "$var": "version"
+          },
+          "context": [
+            {
+              "$fixture": "cases.one-study.update.report"
+            },
+            {
+              "$fixture": "cases.one-study.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.one-study.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "final",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "statusId"
+        },
+        "status": 202
+      },
+      "connection": "second"
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "statusId"
+        },
+        "status": 200
+      }
+    },
+    {
+      "actor": "roy",
+      "sees": "confirmed",
+      "event": {
+        "$var": "statusId"
+      }
+    }
+  ]
+}

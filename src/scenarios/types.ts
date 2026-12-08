@@ -9,7 +9,7 @@ export type Consumer = "hub" | "client" | "page";
 
 /** What the page does at a step. */
 export type Intent =
-  | { do: "connect" | "close" | "succeed" | "stall" }
+  | { do: "connect" | "close" | "succeed" | "stall" | "reload" }
   | { do: "open"; case: string }
   | { do: "fail" | "refuse"; message: string };
 
@@ -18,6 +18,8 @@ export type RequestSpec = {
   /** May hold a variable in braces, as in `/hub/{topic}`. */
   path: string;
   bearer?: Pattern;
+  /** The `Origin` of this one request, where it is not the subscriber's own. */
+  origin?: string;
   json?: Pattern;
   form?: Pattern;
 };
@@ -34,6 +36,8 @@ export type RoyAction =
   | "drop-socket"
   | "drop-socket-after-next-event"
   | "forget-pairings"
+  | "expire-tokens"
+  | "restart"
   | "wrong-hub-proof"
   | "send-frame";
 
@@ -55,7 +59,11 @@ export type SeesStep = {
 };
 
 /** A step as a scenario file holds it. */
-export type StepBody = { intent?: Intent } & (
+export type StepBody = {
+  intent?: Intent;
+  /** The step takes place on the connection of a second subscriber. */
+  connection?: "second";
+} & (
   | { actor: "subscriber"; request: RequestSpec }
   | { actor: "hub"; response: ResponseSpec }
   | { actor: "subscriber"; socket: "open"; url: Pattern }

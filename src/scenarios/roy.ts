@@ -72,6 +72,10 @@ export function standInRoy(hub: Hub, desk: Desk, bindings: Bindings, timeoutMs: 
           return hub.fail.dropOnNextEvent();
         case "forget-pairings":
           return hub.fail.forgetPairing();
+        case "expire-tokens":
+          return hub.fail.expireTokens();
+        case "restart":
+          return hub.fail.restart();
         case "wrong-hub-proof":
           return hub.fail.wrongHubProof(true);
         case "send-frame":

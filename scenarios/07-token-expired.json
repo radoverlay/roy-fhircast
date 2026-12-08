@@ -1,0 +1,273 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The token has expired, and the subscriber starts a new session and sends its event again",
+  "given": ["03-open-one-study"],
+  "steps": [
+    {
+      "actor": "roy",
+      "action": "expire-tokens"
+    },
+    {
+      "actor": "subscriber",
+      "intent": {
+        "do": "close"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "closeId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "registered",
+                  "presentedForm": {
+                    "$absent": true
+                  },
+                  "extension": {
+                    "$absent": true
+                  }
+                }
+              },
+              {
+                "key": "patient",
+                "resource": {
+                  "$fixture": "cases.one-study.patient"
+                }
+              },
+              {
+                "key": "study",
+                "resource": {
+                  "$fixture": "cases.one-study.studies.0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 401
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": {
+          "pairingId": {
+            "$var": "pairingId"
+          },
+          "clientNonce": {
+            "$new": "clientNonce"
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hubNonce": {
+            "$new": "hubNonce"
+          },
+          "hubProof": {
+            "$proof": "hub"
+          }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session/confirm",
+        "json": {
+          "pairingId": {
+            "$var": "pairingId"
+          },
+          "hubNonce": {
+            "$var": "hubNonce"
+          },
+          "clientProof": {
+            "$proof": "client"
+          },
+          "user": {
+            "name": {
+              "$like": "Kim Example"
+            },
+            "email": {
+              "$like": "kim@example.org"
+            }
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hub.url": {
+            "$hub": "/hub"
+          },
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "access_token": {
+            "$new": "token"
+          },
+          "expires_in": {
+            "$like": 3600
+          },
+          "protocolVersion": 0,
+          "user": {
+            "name": {
+              "$like": "Robin Example"
+            },
+            "email": {
+              "$like": "robin@example.org"
+            }
+          },
+          "app": {
+            "name": {
+              "$like": "Roy Desktop"
+            },
+            "version": {
+              "$like": "1.0.0"
+            }
+          }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "closeId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "registered",
+                  "presentedForm": {
+                    "$absent": true
+                  },
+                  "extension": {
+                    "$absent": true
+                  }
+                }
+              },
+              {
+                "key": "patient",
+                "resource": {
+                  "$fixture": "cases.one-study.patient"
+                }
+              },
+              {
+                "key": "study",
+                "resource": {
+                  "$fixture": "cases.one-study.studies.0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 202
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "closeId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-close",
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "registered",
+                "presentedForm": {
+                  "$absent": true
+                },
+                "extension": {
+                  "$absent": true
+                }
+              }
+            },
+            {
+              "key": "patient",
+              "resource": {
+                "$fixture": "cases.one-study.patient"
+              }
+            },
+            {
+              "key": "study",
+              "resource": {
+                "$fixture": "cases.one-study.studies.0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "closeId"
+        },
+        "status": 200
+      }
+    }
+  ]
+}

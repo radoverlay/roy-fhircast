@@ -1,0 +1,148 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The hub refuses a request without a valid token, from another origin, or that it cannot read",
+  "consumers": ["hub"],
+  "given": ["03-open-one-study"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": "not-a-token",
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "openId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "DiagnosticReport-open",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "registered"
+                }
+              },
+              {
+                "key": "patient",
+                "resource": {
+                  "$fixture": "cases.one-study.patient"
+                }
+              },
+              {
+                "key": "study",
+                "resource": {
+                  "$fixture": "cases.one-study.studies.0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 401
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "GET",
+        "path": "/hub/{topic}",
+        "bearer": "not-a-token"
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 401
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "GET",
+        "path": "/hub/{topic}",
+        "bearer": {
+          "$var": "token"
+        },
+        "origin": "https://elsewhere.example.org"
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 403
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "openId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "DiagnosticReport-open",
+            "context": []
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 400
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "GET",
+        "path": "/hub/another-topic",
+        "bearer": {
+          "$var": "token"
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 400
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "GET",
+        "path": "/nowhere"
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 404
+      }
+    }
+  ]
+}

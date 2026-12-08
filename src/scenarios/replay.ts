@@ -16,6 +16,7 @@ function asked(intent: Intent) {
     close: "close the report",
     succeed: "do what Roy sent, and answer that it is done",
     stall: "leave what Roy sent unanswered",
+    reload: "reload",
   }[intent.do];
 }
 
