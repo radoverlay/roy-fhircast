@@ -36,15 +36,20 @@ test("the client runs in Node against the stand-in hub", async () => {
   // The same options again are the same tab after a reload: no new pairing, and the report is back.
   link.disconnect();
   const reports: Link["report"][] = [];
+  let returned = false;
+  const early: Link["report"][] = [];
   const reloaded = await connect({
     app,
     user,
     hub: hub.origin,
     ...page,
     interactive: false,
-    onReport: (report) => void reports.push(report),
+    onReport: (report) => void (returned ? reports : early).push(report),
   });
+  returned = true;
   links.push(reloaded);
+  // As in a browser, no event reaches the page before `connect` has given it the link.
+  expect(early).toEqual([]);
   expect(reloaded.state.status).toBe("connected");
   await expect.poll(() => reports.map((report) => report?.id)).toEqual(["report-1"]);
 });

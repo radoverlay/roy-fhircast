@@ -556,6 +556,8 @@ await hub.close();
 ```
 
 `nodePage(origin)` gives a `fetch` and a `WebSocket` that send the `Origin` header, which Node leaves out and the hub requires.
+Its `WebSocket` also hands over each message in a turn of its own, as a browser does, so that no event reaches the client before `connect` has resolved.
+With Node's own `WebSocket` an event right behind the subscription's confirmation would arrive earlier, and call `onReport` before the page has its link.
 It also gives a key store and a tab storage in memory, and a granted permission.
 Pass the same object to a second `connect` to act as the same tab after a reload.
 

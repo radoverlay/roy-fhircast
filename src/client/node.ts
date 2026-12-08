@@ -2,7 +2,7 @@
 
 import { memoryKeyStore } from "./keys.ts";
 import type { Fetch } from "./loopback.ts";
-import type { ConnectOptions } from "./types.ts";
+import type { ConnectOptions, Socket } from "./types.ts";
 
 /** What `sessionStorage` is to a tab: it outlives a reload, and no other tab sees it. */
 export function memoryStorage(): NonNullable<ConnectOptions["storage"]> {
@@ -34,10 +34,27 @@ export function nodePage(origin: string) {
   return {
     origin,
     fetch: fetchFrom(origin),
-    WebSocket: class extends WebSocket {
+    WebSocket: class implements Socket {
+      #socket: WebSocket;
+
       constructor(url: string) {
         // Node's WebSocket takes headers here, where a browser's takes protocols only.
-        super(url, Object({ headers: { Origin: origin } }));
+        this.#socket = new WebSocket(url, Object({ headers: { Origin: origin } }));
+      }
+
+      send(data: string) {
+        this.#socket.send(data);
+      }
+
+      close() {
+        this.#socket.close();
+      }
+
+      // A browser runs the page's waiting code between two messages. Node hands over frames
+      // that arrived together in one go, so an event right behind the confirmation would reach
+      // the client before `connect` has resolved and the page has set its handlers.
+      addEventListener(type: "message" | "close", listener: (event: { data: unknown }) => void) {
+        this.#socket.addEventListener(type, (event) => setImmediate(listener, Object(event)));
       }
     },
     keyStore: memoryKeyStore(),
