@@ -250,6 +250,9 @@ The subscriber sends a JSON `POST` to `hub.url` with the same `{ timestamp, id, 
 The publisher makes the `id`, which must be unique, and the hub broadcasts the event under the same `id`.
 The hub answers 202 when it accepts the event, then broadcasts it to all subscribers, including the sender.
 A publisher treats any 2xx as accepted.
+A subscriber answers the broadcast of its own event with 200.
+The hub answers 400 to an event that lacks a required context key, and 409 to a close or an update that names a report other than the open one.
+It broadcasts nothing for an event it rejects.
 
 ### DiagnosticReport-open
 
@@ -275,11 +278,21 @@ The context holds `report`, `patient`, and one `study` per accession.
 The resources are abbreviated here.
 [Report content](#report-content) gives their required fields.
 
+The report's `status` is the status the subscriber has stored, or `registered` when nothing is written yet.
+Its `presentedForm` holds the existing report text, if there is any.
+
 One report is open per topic in this version.
+An open replaces whatever was open before, and the hub assigns it a new `context.versionId`.
+If it names a different report, the hub drops the shared content of the earlier one, and no close is implied or sent.
+If it names the report that is already open, the hub keeps the shared content.
 
 ### DiagnosticReport-update
 
 Published by Roy to send report text or a status.
+Every update carries the report's `status`, and its text except on a discard.
+A `partial` update is a draft and leaves the case open.
+The other statuses are status changes, covered in [confirming a status change](#confirming-a-status-change).
+
 The context holds `report` and `patient` as references, and `updates`, a transaction `Bundle`.
 Bundle entries use `PUT` with `request.url`.
 
@@ -313,14 +326,20 @@ Bundle entries use `PUT` with `request.url`.
 }
 ```
 
+The resource is abbreviated here.
+The report to act on is the Bundle entry whose resource is a `DiagnosticReport` with the `id` that the `report` reference names.
+
 The subscriber must accept a draft at any time while the report is open.
+It answers 200 to a draft once the text is stored, or 202 if it only received it.
 How often Roy sends one is Roy's choice and not part of this protocol.
 
 ### DiagnosticReport-close
 
 Published by the subscriber when the case leaves the screen or a status change completes.
-It has the same context keys as open.
-The hub then drops the shared content.
+It has the same context keys as open, each a full resource with the [required fields](#required-fields).
+The report's `id` is that of the open report, and its `status` is the status the subscriber has stored.
+It needs no `presentedForm`.
+After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
 
 ### Content versions
 
@@ -483,6 +502,11 @@ The client takes named arguments for the known facts and writes each to its stan
 | Study date                    | `ImagingStudy.started`                                                                |
 | Report id                     | `DiagnosticReport.id` and `DiagnosticReport.identifier`                               |
 
+The report id must be a valid FHIR `id`: 1 to 64 letters, digits, hyphens and dots.
+The `id` of the `Patient` and of each `ImagingStudy` is local to the report's context, and the client makes them up, as `patient-1`, `study-1`, `study-2` and so on.
+References use the relative form, such as `Patient/patient-1`.
+`ImagingStudy.status` is `available`.
+
 Any other fact goes as a label and value pair.
 Each pair is one extension on the `DiagnosticReport`, with the URL `https://radoverlay.com/fhir/StructureDefinition/case-fact`.
 It holds two nested extensions, `label` and `value`, each a `valueString`.
@@ -571,6 +595,8 @@ Adding or removing an accession while the report is open is not in this version.
 ## Tolerance
 
 Both sides ignore frames, event names and fields they do not know.
+A subscriber still answers an event whose name it does not know, with 202.
+Event names compare without regard to case, as in FHIRcast.
 
 ## Deviations from FHIRcast
 
