@@ -1,4 +1,4 @@
-import type { Reference, Resource } from "../fhir/types.ts";
+import type { OperationOutcome, Reference, Resource } from "../fhir/types.ts";
 
 /** What a person would recognize, with no internal identifiers. */
 export type User = { name: string; email: string };
@@ -90,3 +90,6 @@ export type CurrentContext = {
   "context.versionId"?: string;
   context: ContextEntry[];
 };
+
+/** The one context entry of a `syncerror` event. */
+export type SyncErrorEntry = { key: "operationoutcome"; resource: OperationOutcome };
