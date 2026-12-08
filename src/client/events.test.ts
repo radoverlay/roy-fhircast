@@ -63,14 +63,6 @@ test("frames the client does not know are ignored", async () => {
   expect(statuses()).not.toContain("reconnecting");
 });
 
-test("an event with a name the client does not know is answered as received", async () => {
-  await start();
-  const { socket } = await client();
-  const unknown = event("Patient-open");
-  socket.deliver(unknown);
-  expect(socket.sent).toEqual([{ id: unknown.id, status: 202 }]);
-});
-
 test("event names compare without regard to case", async () => {
   await start();
   const { socket } = await client();

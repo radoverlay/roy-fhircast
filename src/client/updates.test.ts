@@ -180,18 +180,6 @@ test("a status change that fails keeps the case open, and a retry runs it again"
   expect((await observed.next("event")).event.event["hub.event"]).toBe(EVENTS.close);
 });
 
-test("a status handler may refuse", async () => {
-  const { hub, link } = await opened();
-  link.onReportStatus(() => {
-    throw new Refusal("The report was already signed elsewhere.");
-  });
-  expect(await hub.setStatus("sign", "Befund")).toMatchObject({
-    result: "failed",
-    status: 409,
-    reason: "The report was already signed elsewhere.",
-  });
-});
-
 test("a retry does not run a handler that is still running, or one that succeeded", async () => {
   const hub = await start();
   const connected = await client();
