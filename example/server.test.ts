@@ -38,6 +38,8 @@ test("the page is at localhost and at 127.0.0.1, and under no other name", async
 
 test.each(["/example/page.ts", "/src/client/index.ts", "/src/client/link.ts"])(
   "%s is served as JavaScript, with its imports as they were",
+  // The check starts a process, which takes seconds on a machine that is busy.
+  { timeout: 30_000 },
   async (path) => {
     const response = await get(path);
     expect(response.headers.get("content-type")).toContain("text/javascript");
