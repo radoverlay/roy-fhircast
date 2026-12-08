@@ -60,10 +60,15 @@ Only the following has been seen in a real browser, with the [example page](../e
   A hub that came back with a new topic got the open report again, with the status and the text that the page had stored.
 - The page at `http://127.0.0.1:8000` behaved as the one at `http://localhost:8000` did: it was a secure context, it showed no prompt, and it made a pairing of its own.
 - A second tab of the same origin started its session under the pairing of the first, with no prompt in Roy.
-  It was refused the subscription and showed `linked-elsewhere`, and the first tab stayed connected.
+  It was refused the subscription twice, half a second apart, and showed `linked-elsewhere`, and the first tab stayed connected.
 - A click on "Link this window" in the second tab connected it, and the first tab showed `stopped` with `replaced` and stayed so.
   The same click in the first tab took the link back, and its case was open at Roy again.
-- A reload of the tab that held the link connected again with no takeover.
+- Ten reloads in a row of the tab that held the link each connected again with no takeover, and the case on screen was open at Roy again each time.
+  The hub saw the old socket close before the new page asked for its session every time, so no subscribe request of a reloaded page was refused.
+- A window that the linked page opened with `window.open` held a copy of the opener's `sessionStorage`, with the id of its open event.
+  It was refused twice and showed `linked-elsewhere`, and the opener stayed connected with its report.
+  A click on "Link this window" there took the link without the opener's report: the client answered the open that the hub sent again with 202, and the opener showed `stopped` with `replaced`.
+  The browser blocked a `window.open` that did not come from a click.
 - After the hub forgot the pairing, both a connected page and a page that loaded ended in `pairing-needed` with `not-recognized`, and sent no pairing request until a click.
 - After a reload the tab found its open event id in `sessionStorage`, and a draft and a sign that the hub sent right behind the socket's confirmation were handled.
   They reached the page about 4 ms before the open that the page published on load reached the hub.
@@ -72,7 +77,7 @@ Only the following has been seen in a real browser, with the [example page](../e
   The tool that read the console does not show the browser's own lines for a failed request, so those were not checked.
 
 A public HTTPS page, the permission prompt itself, an iframe, a managed browser and every other browser remain untried.
-So does a duplicated tab, which the [guide](client.md#reload) describes.
+So do a duplicated tab and a copy of a tab that takes over as it loads, which the [guide](client.md#reload) describes.
 
 ## What to observe on a public page
 
