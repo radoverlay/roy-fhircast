@@ -70,6 +70,24 @@ Only the following has been seen in a real browser, with the [example page](../e
 
 A public HTTPS page, the permission prompt itself, an iframe, a managed browser and every other browser remain untried.
 
+## What to observe on a public page
+
+None of this has been observed yet.
+It is a list of what to look for, with the example page [on a public page](../example/README.md#on-a-public-page) and the stand-in hub, and each answer belongs under [what has been observed](#what-has-been-observed) with the browser and its version.
+
+- Before the first click: does the page load without a prompt and without a request to the hub, and what does a query for `loopback-network` give?
+  The page is expected to say that the browser may ask for permission.
+- The first click on "Connect to Roy": does the browser show its permission prompt, and what does the prompt say?
+- After the prompt is allowed: does the connection go on to Roy's pairing without a second click, and does the WebSocket open without a prompt of its own?
+- A reload, and a restart of the browser: is the grant kept, does the query give `granted`, and does the page connect on load?
+- The prompt denied, in a fresh profile: what does the query give, which state does the client report, and is the prompt shown again on the next click?
+  The page says "the browser blocks this page from reaching Roy" for `permission-denied`, and "not running, or the browser blocked the call" for `unreachable` without a grant.
+- The prompt dismissed without an answer: is that a denial, or is the page asked again?
+- The permission reset in the site's settings: does the next click prompt again, and does a page that was connected lose its connection?
+- With the hub stopped and the permission granted: does the page say "not running"?
+- Edge: the same steps.
+- Firefox: the same steps, and whether the query for `loopback-network` throws there.
+
 ## References
 
 - [Chrome local network access](https://developer.chrome.com/blog/local-network-access)
