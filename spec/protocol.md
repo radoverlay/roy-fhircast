@@ -117,27 +117,65 @@ A mismatch does not block anything in this version.
 
 ## FHIRcast subset
 
-| Primitive                                 | Use                                            |
-| ----------------------------------------- | ---------------------------------------------- |
-| `GET /.well-known/fhircast-configuration` | The subscriber learns what the hub supports.   |
-| Subscribe                                 | Once per session.                              |
-| Event delivery and answer                 | Every delivery is answered.                    |
-| Publish                                   | The subscriber publishes open and close.       |
-| `DiagnosticReport-open`                   | The subscriber announces the case.             |
-| `DiagnosticReport-update`                 | Roy publishes report text and status.          |
-| `DiagnosticReport-close`                  | The case left the screen, or a sign completed. |
-| `syncerror`                               | A participant refused or failed.               |
-| Content versions                          | Stop a stale write.                            |
-| Get current context                       | Recovery after a reconnect or a version gap.   |
+| Primitive                 | Use                                            |
+| ------------------------- | ---------------------------------------------- |
+| Configuration             | The subscriber learns what the hub supports.   |
+| Subscribe                 | Once per session.                              |
+| Event delivery and answer | Every delivery is answered.                    |
+| Publish                   | The subscriber publishes open and close.       |
+| `DiagnosticReport-open`   | The subscriber announces the case.             |
+| `DiagnosticReport-update` | Roy publishes report text and status.          |
+| `DiagnosticReport-close`  | The case left the screen, or a sign completed. |
+| `syncerror`               | A participant refused or failed.               |
+| Content versions          | Stop a stale write.                            |
+| Get current context       | Recovery after a reconnect or a version gap.   |
+
+### Endpoints
+
+`hub.url` is `http://127.0.0.1:44769/hub`.
+As in FHIRcast, subscribe and publish both go to `hub.url`, and the hub tells them apart by `Content-Type`.
+
+| Request                                                                 | Primitive           |
+| ----------------------------------------------------------------------- | ------------------- |
+| `GET {hub.url}/.well-known/fhircast-configuration`                      | Configuration       |
+| `POST {hub.url}` with `Content-Type: application/x-www-form-urlencoded` | Subscribe           |
+| `POST {hub.url}` with `Content-Type: application/json`                  | Publish             |
+| `GET {hub.url}/{hub.topic}`                                             | Get current context |
+
+Configuration needs no token, so the client can read it before a session.
+The other three carry `Authorization: Bearer {access_token}`, and the hub answers 401 without a valid token.
+The hub answers 400 to a request it cannot read, or one that names a topic other than the token's.
 
 ### Configuration
 
-`GET /.well-known/fhircast-configuration` returns `eventsSupported`, `websocketSupport: true`, `fhircastVersion` and `fhirVersion`.
+```json
+{
+  "eventsSupported": [
+    "DiagnosticReport-open",
+    "DiagnosticReport-update",
+    "DiagnosticReport-close",
+    "syncerror"
+  ],
+  "websocketSupport": true,
+  "fhircastVersion": "3.0.0",
+  "fhirVersion": "R4",
+  "getCurrentSupport": true,
+  "capabilities": { "supportsGetCurrentContext": true }
+}
+```
 
 ### Subscribe
 
-The subscriber sends a form-encoded `POST` to the hub with `hub.channel.type=websocket`, `hub.mode=subscribe`, `hub.topic` and `hub.events`.
-The hub answers 202 with `hub.channel.endpoint`, an unguessable WebSocket address.
+The subscriber sends a form-encoded `POST` to `hub.url` with `hub.channel.type=websocket`, `hub.mode=subscribe`, `hub.topic` and `hub.events`.
+`hub.events` is the event names joined by commas.
+The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessable WebSocket address under `ws://127.0.0.1:44769/`.
+
+```json
+{ "hub.channel.endpoint": "ws://127.0.0.1:44769/hub/ws/3f0c1f7e-8a8b-4f0e-9c56-6f1d2b7a9e44" }
+```
+
+The subscriber opens that address as given.
+The address is the credential, so the socket carries no token.
 The hub confirms the subscription on the socket, then resends the current open event if there is one.
 
 ### Event delivery and answer
@@ -157,8 +195,10 @@ Send `status` as a number, and accept a number or a string.
 
 ### Publish
 
-The subscriber sends a JSON `POST` to the hub with the same `{ timestamp, id, event }` envelope.
-The hub answers 2xx or 4xx, then broadcasts the event to all subscribers, including the sender.
+The subscriber sends a JSON `POST` to `hub.url` with the same `{ timestamp, id, event }` envelope.
+The publisher makes the `id`, which must be unique, and the hub broadcasts the event under the same `id`.
+The hub answers 202 when it accepts the event, then broadcasts it to all subscribers, including the sender.
+A publisher treats any 2xx as accepted.
 
 ### DiagnosticReport-open
 
