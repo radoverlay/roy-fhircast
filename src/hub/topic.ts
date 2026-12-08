@@ -61,7 +61,7 @@ function withVersions(envelope: EventEnvelope, versionId: string, priorVersionId
 
 /** The state of one topic: the open report, its version and its shared content. */
 export function createTopic() {
-  let id = crypto.randomUUID();
+  let id: string = crypto.randomUUID();
   let report: OpenReport | undefined;
 
   function open(envelope: EventEnvelope): Verdict {
