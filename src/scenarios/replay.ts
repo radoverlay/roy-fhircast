@@ -1,0 +1,60 @@
+import type { Hub } from "../hub/hub.ts";
+import { scenariosFor } from "./load.ts";
+import { type pairingDesk, standInRoy } from "./roy.ts";
+import { run, type Waits } from "./run.ts";
+import type { Intent } from "./types.ts";
+import { watchSubscriber } from "./watch.ts";
+
+/** What a step asks of the person at the page. */
+function asked(intent: Intent) {
+  if (intent.do === "open") return `open the case ${intent.case} of scenarios/fixtures.json`;
+  if (intent.do === "fail" || intent.do === "refuse") {
+    return `${intent.do} what Roy sent, with the message "${intent.message}"`;
+  }
+  return {
+    connect: "connect to Roy",
+    close: "close the report",
+    succeed: "do what Roy sent, and answer that it is done",
+    stall: "leave what Roy sent unanswered",
+  }[intent.do];
+}
+
+/**
+ * Replays a scenario against whatever subscriber connects to the stand-in hub, such as a
+ * developer's page: it performs Roy's steps, watches the wire, and prints where the subscriber
+ * diverged, in plain words and without message contents.
+ * The hub's pairing policy must be the desk's while a replay runs.
+ */
+export async function replay(
+  hub: Hub,
+  desk: ReturnType<typeof pairingDesk>,
+  name: string,
+  print: (line: string) => void,
+  waits: Waits,
+) {
+  const scenario = scenariosFor("page").find((candidate) => candidate.name === name);
+  if (!scenario) return print(`there is no scenario ${name} for a page, try scenarios`);
+  // Every replay starts from a hub that knows no pairing and holds no report.
+  hub.fail.forgetPairing();
+  hub.fail.restart();
+  print(`scenario ${name}: ${scenario.title}`);
+  const bindings = { vars: {}, origin: "" };
+  const roy = standInRoy(hub, desk, bindings, waits.timeoutMs);
+  const wire = watchSubscriber(hub, bindings, waits);
+  try {
+    const divergence = await run(scenario, {
+      wire,
+      roy,
+      page: (intent) => print(`${name}: the page should now ${asked(intent)}`),
+      lenientGiven: true,
+    });
+    return print(
+      divergence
+        ? `scenario ${name}: the page diverged at ${divergence}`
+        : `scenario ${name}: the page followed it`,
+    );
+  } finally {
+    wire.stop();
+    roy.reset();
+  }
+}

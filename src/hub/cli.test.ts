@@ -5,6 +5,8 @@ import { afterEach, expect, test } from "vitest";
 import { buildCase } from "../fhir/build.ts";
 import { buildEvent, openContext, parseUpdate } from "../fhir/events.ts";
 import { EVENTS } from "../protocol/constants.ts";
+import { connectClient, type TestClient } from "../client/testing.ts";
+import { loadScenarios } from "../scenarios/load.ts";
 import { pair, publish, startSession, subscribe } from "./testing.ts";
 
 const origin = "https://subscriber.example.org";
@@ -18,7 +20,12 @@ const resources = buildCase({
 let child: ChildProcessWithoutNullStreams;
 let output = "";
 
-afterEach(() => child.kill());
+let client: TestClient | undefined;
+
+afterEach(() => {
+  client?.link.disconnect();
+  child.kill();
+});
 
 /** Waits until the prompt has printed a match, and gives it. */
 async function printed(pattern: RegExp) {
@@ -100,3 +107,62 @@ test("the prompt drives Roy by hand and prints no contents", async () => {
     expect(output).not.toContain(content);
   }
 });
+
+const { cases, texts } = loadScenarios().fixtures;
+const ONE_STUDY = cases["one-study"]?.facts ?? Object();
+
+test("a scenario is replayed against a page that follows it", { timeout: 30_000 }, async () => {
+  const hub = await start("--scenario", "04-draft-saved");
+  await printed(/the page should now connect to Roy/);
+  client = await connectClient(hub);
+  client.link.onReportText(() => {});
+  await printed(/the page should now open the case one-study/);
+  await client.link.openReport(ONE_STUDY);
+  await printed(/the page should now do what Roy sent/);
+  await printed(/scenario 04-draft-saved: the page followed it/);
+
+  // The next replay finds a page that holds an old pairing, and a report with a stored draft.
+  type("scenario 10-close-with-unsent-edits");
+  await client.state("pairing-needed");
+  await client.link.connect();
+  await printed(/10-close-with-unsent-edits: the page should now open the case one-study/);
+  await client.link.openReport(ONE_STUDY);
+  await printed(/10-close-with-unsent-edits: the page should now close the report/);
+  await client.link.closeReport();
+  await printed(/scenario 10-close-with-unsent-edits: the page followed it/);
+  expect(output).not.toContain("diverged");
+});
+
+test(
+  "a replay says where the page diverged, in plain words and without contents",
+  {
+    timeout: 30_000,
+  },
+  async () => {
+    const hub = await start();
+    type("scenarios");
+    await printed(/04-draft-saved: Roy sends a draft, and the subscriber stores it/);
+    expect(output).not.toContain("08-update-stale-version");
+    type("scenario 08-update-stale-version");
+    await printed(/there is no scenario 08-update-stale-version for a page/);
+
+    type("scenario 04-draft-saved");
+    await printed(/the page should now connect to Roy/);
+    client = await connectClient(hub);
+    client.link.onReportText(() => {
+      throw new Error("A synthetic failure of the page.");
+    });
+    await client.link.openReport(ONE_STUDY);
+    await printed(
+      /the page diverged at 04-draft-saved step 3: the subscriber's frame differs: status: expected 200, got another number/,
+    );
+    for (const content of [
+      "synthetic failure",
+      texts["draft-1"] ?? "",
+      "TEST-MRN",
+      "Test Patient",
+    ]) {
+      expect(output).not.toContain(content);
+    }
+  },
+);
