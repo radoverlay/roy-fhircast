@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { App } from "../protocol/messages.ts";
 import { randomToken } from "../protocol/proof.ts";
 
@@ -19,7 +19,14 @@ export function createPairingStore(file?: string) {
   const pairings = new Map(stored.map((pairing) => [pairing.pairingId, pairing]));
 
   function save() {
-    if (file) writeFileSync(file, `${JSON.stringify([...pairings.values()], null, 2)}\n`);
+    if (!file) return;
+    // Written beside the file and renamed over it, so that a crash leaves the old file whole.
+    // The file holds secrets, so only its owner may read it.
+    const partial = `${file}.partial`;
+    writeFileSync(partial, `${JSON.stringify([...pairings.values()], null, 2)}\n`, {
+      mode: 0o600,
+    });
+    renameSync(partial, file);
   }
 
   return {

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -37,6 +37,8 @@ test("pairings in a file survive a restart", () => {
     expect(restarted.get(pairing.pairingId)).toEqual(pairing);
     restarted.forget(pairing.pairingId);
     expect(createPairingStore(file).get(pairing.pairingId)).toBeUndefined();
+    // Each save replaces the file whole, and leaves nothing beside it.
+    expect(readdirSync(directory)).toEqual(["pairings.json"]);
   } finally {
     rmSync(directory, { recursive: true });
   }
