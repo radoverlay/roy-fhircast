@@ -340,6 +340,29 @@ The same rules cover sign, preliminary sign, addendum and discard.
 A retry reuses the same event `id`.
 The subscriber's backend must treat a repeated `id` as a duplicate, so that a retried sign cannot create two final reports.
 
+## Token expiry and reconnect
+
+### Token expiry
+
+`expires_in` is the lifetime of `access_token` in seconds.
+The token is needed on HTTP requests only, and an open socket outlives it.
+When the hub answers 401 to a request that carries the token, the client starts a new session, without a new pairing, and retries the request once.
+
+### Lost socket
+
+1. The client starts a new session, waiting longer after each failed attempt.
+2. It subscribes again.
+3. The hub confirms the subscription and resends the current open event, if there is one.
+4. The client calls [get current context](#get-current-context).
+
+A new session returns the same `hub.topic` for as long as the Roy session lasts.
+A different `hub.topic` means Roy restarted and the hub holds no context.
+If the subscriber still has a report open, the client then publishes its `DiagnosticReport-open` again.
+
+An event the subscriber was handling when the socket dropped is unanswered.
+The client does not answer it on the new socket.
+For a status change, the rules in [confirming a status change](#confirming-a-status-change) apply, and Roy retries with the same `id`.
+
 ## Several studies on one report
 
 A report may cover several accessions.
