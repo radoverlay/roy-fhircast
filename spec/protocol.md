@@ -206,7 +206,8 @@ The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessa
 
 The subscriber opens that address as given.
 The address is the credential, so the socket carries no token.
-An address accepts one socket, and the hub answers 404 to an upgrade on an address it did not give or that was already used.
+An address accepts one socket, within 60 seconds of the answer that gave it.
+The hub answers 404 to an upgrade on an address it did not give, that was already used, or that is older than that.
 The hub confirms the subscription with the first frame on the socket, then resends the current open event if there is one.
 The resent event is the open as first broadcast, with the same `id` and the `context.versionId` of the open, which later updates may have replaced.
 The hub sends a subscriber only the events named in its `hub.events`.

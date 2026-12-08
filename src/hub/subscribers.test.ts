@@ -88,6 +88,15 @@ test("a socket address works once, and only from an allowed origin", async () =>
   );
 });
 
+test("a socket address that is not used in time stops working", async () => {
+  await start({ pendingLifetimeMs: 20 });
+  const { access_token: token } = await startSession(hub, await pair(hub));
+  const response = await request(hub, hub.url, { token, form: subscribeForm() });
+  const { "hub.channel.endpoint": endpoint } = await answer<SubscribeResponse>(response);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await expect(openSocket(endpoint).opened).rejects.toThrow("404");
+});
+
 test("a socket path that is not a valid URL is refused, and the hub lives on", async () => {
   await start();
   await expect(openSocket(`ws://127.0.0.1:${hub.port}//`).opened).rejects.toThrow("404");

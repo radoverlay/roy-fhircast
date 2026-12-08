@@ -9,6 +9,7 @@ import type {
 } from "../protocol/messages.ts";
 import { isSuccess, knownEvent, parseFrame } from "../protocol/parse.ts";
 import type { LogEntry } from "../protocol/log.ts";
+import { createExpiring } from "./expiring.ts";
 import type { HubEvent, SubscriberInfo, WireMessage } from "./types.ts";
 
 /** What a subscribe request asked for. `events` is kept as sent, to echo it. */
@@ -23,6 +24,8 @@ type Subscriber = Subscription & {
 
 type Options = {
   answerTimeoutMs: number;
+  /** How long a socket address waits for its socket. */
+  pendingLifetimeMs: number;
   topicId: () => string;
   log: (entry: LogEntry) => void;
   emit: (event: HubEvent) => void;
@@ -34,7 +37,7 @@ type Options = {
 /** The subscriptions of a topic: their sockets, deliveries and answers. */
 export function createSubscribers(options: Options) {
   const { answerTimeoutMs, topicId, log, emit, tap, onAnswer } = options;
-  const endpoints = new Map<string, Subscription>();
+  const endpoints = createExpiring<Subscription>(options.pendingLifetimeMs);
   const subscribers = new Set<Subscriber>();
   let dropOnNextEvent = false;
 
@@ -122,11 +125,7 @@ export function createSubscribers(options: Options) {
     },
 
     /** The subscription of an endpoint, which accepts one socket. */
-    claim(id: string) {
-      const subscription = endpoints.get(id);
-      endpoints.delete(id);
-      return subscription;
-    },
+    claim: (id: string) => endpoints.take(id),
 
     /** Confirms the subscription on its socket, then resends the current open event. */
     attach(socket: WebSocket, subscription: Subscription, open?: EventEnvelope) {

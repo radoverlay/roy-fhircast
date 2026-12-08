@@ -100,6 +100,7 @@ export async function startHub(options: HubOptions = {}) {
 
   const subscribers = createSubscribers({
     answerTimeoutMs,
+    pendingLifetimeMs,
     topicId: () => topic.id,
     log,
     emit,
