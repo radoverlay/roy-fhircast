@@ -67,7 +67,6 @@ These endpoints are specific to this link and sit beside the standard FHIRcast o
 They replace the SMART on FHIR launch.
 
 This section is a draft and has not had an independent security review.
-The byte encoding of the proof inputs is not yet fixed.
 
 ### Pair
 
@@ -75,8 +74,8 @@ Once per browser and origin.
 
 1. The subscriber sends `POST /pair` with `{ client: { name, version }, protocolVersions: [0] }`.
 2. Roy shows a prompt naming the website. The request stays open until the user decides.
-3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url. If denied it answers 403, and with no decision in time, 408.
-4. The client imports the secret as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
+3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding. If denied it answers 403, and with no decision in time, 408.
+4. The client imports the decoded bytes as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
 
 A script injected into the page could use the key but could not copy it out.
 Clearing site data deletes the key, after which the subscriber pairs again.
@@ -86,14 +85,29 @@ Clearing site data deletes the key, after which the subscriber pairs again.
 On every page load.
 
 1. The subscriber sends `POST /session` with `{ pairingId, clientNonce }`.
-   The hub answers `{ hubNonce, hubProof }`, where `hubProof = HMAC(secret, "hub" | clientNonce | hubNonce | origin)`.
+   The hub answers `{ hubNonce, hubProof }`.
 2. The client verifies `hubProof`. A failure means something else is listening on the port, and the client stops.
-3. The subscriber sends `POST /session/confirm` with `{ pairingId, hubNonce, clientProof, user }`, where `clientProof = HMAC(secret, "client" | clientNonce | hubNonce | origin)`.
+3. The subscriber sends `POST /session/confirm` with `{ pairingId, hubNonce, clientProof, user }`.
    The hub answers `{ "hub.url", "hub.topic", access_token, expires_in, protocolVersion, user, app }`.
 4. The hub answers 401 to an unknown `pairingId`, and the subscriber pairs again.
 
 The subscriber then uses `access_token` as the bearer token on subscribe, publish and get-context.
 The hub creates the topic, one per Roy session.
+
+### Proofs
+
+Each nonce is 32 random bytes as base64url without padding.
+A proof is an HMAC-SHA-256 under the pairing secret, as base64url without padding.
+Its input is the UTF-8 bytes of four parts joined by a single `\n`.
+
+```
+hubProof    = HMAC-SHA-256(secret, "hub\n" + clientNonce + "\n" + hubNonce + "\n" + origin)
+clientProof = HMAC-SHA-256(secret, "client\n" + clientNonce + "\n" + hubNonce + "\n" + origin)
+```
+
+The nonces go in as the base64url strings that were sent, not as decoded bytes.
+`origin` is the serialized origin exactly as the browser sends it in the `Origin` header, such as `https://pacs.example.org`.
+The hub compares proofs in constant time.
 
 ### Who is signed in
 
