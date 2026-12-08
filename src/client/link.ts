@@ -135,27 +135,30 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   }
 
   /** Starts a new session under the stored pairing, after the hub refused the token. */
-  function renew(): Promise<void> {
+  async function renewSession() {
     const mine = epoch;
     const live = () => {
       if (mine !== epoch) throw new Replaced();
     };
-    renewing ??= openSession(false, live)
-      .then(
-        (next) => {
-          const restarted = next.topic !== session?.topic;
-          // The socket belongs to a topic that is gone, so the client connects afresh.
-          if (restarted) void attempt(false);
-          else session = next;
-        },
-        (error: unknown) => {
-          if (mine === epoch && error instanceof Halt) halt(error.state);
-          throw error;
-        },
-      )
-      .finally(() => {
-        renewing = undefined;
-      });
+    try {
+      const next = await openSession(false, live);
+      if (next.topic !== session?.topic) {
+        // Roy restarted, and the socket belongs to a topic that is gone.
+        void attempt(false);
+        throw new Replaced();
+      }
+      session = next;
+    } catch (error) {
+      if (mine === epoch && error instanceof Halt) halt(error.state);
+      throw error;
+    } finally {
+      renewing = undefined;
+    }
+  }
+
+  /** Requests that find the token refused at the same time share one new session. */
+  function renew() {
+    renewing ??= renewSession();
     return renewing;
   }
 
