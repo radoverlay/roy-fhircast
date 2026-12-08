@@ -169,9 +169,7 @@ async function stop(code = 0) {
 function describe(outcome: Outcome) {
   if (outcome.result === "failed") return `failed, ${outcome.reason}`;
   if (outcome.result === "unconfirmed") {
-    return outcome.closed
-      ? "not confirmed, and the report closed"
-      : "not confirmed, retry is offered";
+    return outcome.closed ? "not confirmed, and the report closed" : "not confirmed in time";
   }
   return outcome.by === "close" ? "confirmed by close" : `confirmed by ${outcome.status}`;
 }
@@ -191,8 +189,9 @@ function showState() {
   const { id, versionId, status, text = "", statusChange } = report;
   print(`report ${id}, version ${versionId}, status ${status}, ${text.length} characters`);
   if (statusChange) {
-    const { action, eventId, result, reason } = statusChange;
-    print(`${action} ${eventId}: ${result}${reason ? `, ${reason}` : ""}`);
+    const { action, eventId, result, reason, unresolved } = statusChange;
+    const only = unresolved ? ", only retry is possible" : "";
+    print(`${action} ${eventId}: ${result}${reason ? `, ${reason}` : ""}${only}`);
   }
 }
 

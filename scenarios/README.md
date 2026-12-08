@@ -286,6 +286,7 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 |       | A sign that a 202, a `syncerror` or an unrelated close does not confirm, and a late 200 that does. |
 |       | One status change at a time, and a new sign after a newer draft.                                   |
 |       | A retry that stays allowed when the page opens the same report again.                              |
+|       | Nothing but a retry after a sign that was not confirmed, until it has failed for certain.          |
 | `07`  | A socket that drops while a draft is stored, and while a sign is performed.                        |
 |       | A reload of the page, a token that expired, and a restart of Roy.                                  |
 | `08`  | A close for a report that is not open, and an update that a subscriber publishes.                  |

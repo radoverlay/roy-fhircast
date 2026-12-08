@@ -16,6 +16,11 @@ type Update<A extends Action = Action> = {
   reason?: string;
   /** Roy published a draft after this status change, which the same event again would undo. */
   followed?: true;
+  /**
+   * No answer came in time, so a subscriber may have performed the change, or may yet.
+   * Until an error answer or a `syncerror` says otherwise, Roy can only retry it.
+   */
+  unresolved?: boolean;
   /** How many subscribers were sent the event, and how many of them have yet to answer. */
   sent: number;
   awaited: number;
@@ -52,6 +57,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
           action: change.action,
           result: change.result,
           ...(change.reason && { reason: change.reason }),
+          ...(change.unresolved && { unresolved: true as const }),
         },
       }),
     };
@@ -64,6 +70,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     clearTimeout(update.timer);
     update.result = outcome.result;
     update.reason = outcome.result === "failed" ? outcome.reason : undefined;
+    if (outcome.result !== "failed") update.unresolved = outcome.result === "unconfirmed";
     update.resolve?.(outcome);
     emit({ type: "outcome", outcome });
     if (update !== statusChange) updates.delete(update.event.id);
@@ -80,14 +87,19 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     if (!open) throw new Error("No report is open.");
     // One status change at a time: a second one would be performed as well, and a draft
     // behind it could land on a report that is already signed.
-    if (statusChange?.result === "pending") throw new Error("A status change is pending.");
+    const change = statusChange?.reportId === open.id ? statusChange : undefined;
+    if (change?.result === "pending") throw new Error("A status change is pending.");
+    // It may have been performed, or may yet be, and nothing must land on top of it.
+    if (change?.unresolved) {
+      throw new Error("The status change is not confirmed, so Roy can only retry it.");
+    }
     const context = updateContext({ reportId: open.id, patientId: open.patientId, action, text });
     const versions = { versionId: open.versionId };
     const { broadcast: event } = topic.accept(
       buildEvent(topic.id, EVENTS.update, context, versions),
     );
     if (!event) throw new Error("The topic refused the update.");
-    if (statusChange?.reportId === open.id) statusChange.followed = true;
+    if (change) change.followed = true;
     return { event, reportId: open.id, action, result: "pending", sent: 0, awaited: 0 };
   }
 
@@ -159,7 +171,9 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       if (!update) return;
       update.awaited--;
       if (!isSuccess(status)) {
-        // A subscriber without the report answers 202, so an error comes from one that has it.
+        // A subscriber without the report answers 202, so an error comes from one that has it,
+        // and says for certain that the update was not performed.
+        update.unresolved = false;
         settle(update, { eventId: id, result: "failed", reason: reasonFor(answer), status });
       } else if (status !== 202) {
         settle(update, { eventId: id, result: "confirmed", by: "answer", status });
@@ -176,6 +190,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
         const update = error?.eventId ? updates.get(error.eventId) : statusChange;
         if (!error || !update) return;
         const reason = error.diagnostics ?? "The subscriber reported an error.";
+        if (error.eventId) update.unresolved = false;
         settle(update, { eventId: update.event.id, result: "failed", reason });
         return;
       }

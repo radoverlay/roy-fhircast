@@ -358,6 +358,64 @@ test("while a status change is pending Roy publishes nothing else", async () => 
   expect(await draft).toMatchObject({ result: "confirmed" });
 });
 
+const ONLY_RETRY = "Roy can only retry it";
+
+test("after a change that was not confirmed in time Roy can only retry it", async () => {
+  await start();
+  const sign = hub.setStatus("sign", "alt");
+  const event = await subscriber.event();
+  hub.fail.expireAnswers();
+  await sign;
+  expect(hub.report?.statusChange).toMatchObject({ result: "unconfirmed", unresolved: true });
+  // The subscriber may have signed, so neither a draft nor a second sign may follow.
+  await expect(hub.sendText("neu")).rejects.toThrow(ONLY_RETRY);
+  await expect(hub.setStatus("sign", "neu")).rejects.toThrow(ONLY_RETRY);
+  expect(subscriber.frames).toEqual([]);
+
+  // A retry that finds nobody with the report open says nothing about the first attempt.
+  const received = hub.retry();
+  subscriber.answer((await subscriber.event()).id, 202);
+  expect(await received).toMatchObject({ result: "failed", reason: NOBODY });
+  expect(hub.report?.statusChange).toMatchObject({ result: "failed", unresolved: true });
+  await expect(hub.sendText("neu")).rejects.toThrow(ONLY_RETRY);
+
+  // An error answer says for certain that the change was not performed.
+  const refused = hub.retry();
+  subscriber.answer((await subscriber.event()).id, 409);
+  expect((await refused).result).toBe("failed");
+  expect(hub.report?.statusChange).not.toHaveProperty("unresolved");
+  const again = hub.setStatus("sign", "neu");
+  const second = await subscriber.event();
+  expect(second.id).not.toBe(event.id);
+  subscriber.answer(second.id);
+  expect(await again).toMatchObject({ result: "confirmed" });
+});
+
+test("only a syncerror that names the change resolves one that was not confirmed", async () => {
+  await start();
+  const sign = hub.setStatus("sign");
+  const event = await subscriber.event();
+  hub.fail.expireAnswers();
+  await sign;
+  const fail = async (eventId?: string) => {
+    const context = syncErrorContext({ diagnostics: "The signature was refused.", eventId });
+    await publish(hub, subscriber.session, buildEvent(hub.topic, EVENTS.syncError, context));
+    await subscriber.event();
+  };
+  await fail();
+  expect(hub.report?.statusChange).toMatchObject({ result: "failed", unresolved: true });
+  await fail(event.id);
+  expect(hub.report?.statusChange).toEqual({
+    eventId: event.id,
+    action: "sign",
+    result: "failed",
+    reason: "The signature was refused.",
+  });
+  const draft = hub.sendText("neu");
+  subscriber.answer((await subscriber.event()).id);
+  expect(await draft).toMatchObject({ result: "confirmed" });
+});
+
 test("a retry is refused once a newer update followed the status change", async () => {
   await start();
   const sign = hub.setStatus("sign", "alt");

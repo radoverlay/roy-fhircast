@@ -704,7 +704,26 @@ A 200 that follows a failure still confirms, as one that follows the 10 seconds 
 ### One status change at a time
 
 Roy publishes no update while a status change is pending, neither a second status change nor a draft.
-It publishes again once the status change is confirmed, has failed, or was not confirmed in time.
+What it may publish afterwards depends on how the status change ended.
+
+| The status change     | What Roy may publish for that report                             |
+| --------------------- | ---------------------------------------------------------------- |
+| Failed for certain    | Drafts, a [retry](#retry), and a status change under a new `id`. |
+| Not confirmed in time | Only a retry of that status event.                               |
+
+A status change that got no answer in time is unresolved: a subscriber may have performed it, or may yet.
+Until it is resolved Roy publishes nothing else for that report, neither a draft nor a status change under a new `id`.
+A draft could land on a report that is signed by then, and a second `id` could make a second final report, which no check for a repeated `id` can catch.
+Roy may only retry the identical event.
+
+A status change fails for certain in two ways: a subscriber answers the status event with an error status, or a `syncerror` names it.
+Either says that the change was not performed.
+An unresolved status change is resolved by one of these, or by what confirms it: a 200, however late, or a close that names the status event.
+
+Nothing else resolves it.
+A retry that ends because no subscriber has the report open, as while the page reloads, has reached nobody who could tell, and a `syncerror` that names no event does not say which event it is about.
+Roy shows both as a failure, and can still only retry.
+So the way out of an unresolved status change is a retry that gets an answer, or the subscriber closing the report.
 
 After a subscriber has answered 200 to a status change, it answers 409 to every later update for that report, until the report is closed.
 An update that was already on its way must not be performed on a report whose status has changed.
@@ -713,11 +732,16 @@ The subscriber never passes such an update to its backend.
 
 ### Retry
 
-A retry is allowed only while the status event is still the latest update for the open report.
-After any newer update the same event again would bring back the text of before, so Roy then publishes a new status change, with a new `id`.
+Roy may retry a status change that failed or was not confirmed in time, while its report is open.
+
+An unresolved status change can be retried for as long as it is unresolved, since Roy publishes nothing else that could come between.
+Only a repeated `id` lets the subscriber find a duplicate.
+
+A status change that failed for certain can be retried until Roy publishes a draft for the report.
+After a draft the same event again would bring back the text of before, so Roy then publishes a new status change, with a new `id`.
+
 An open is not an update.
 A subscriber that publishes its open again for the report that is already open, as a page does after a reload, does not end the retry.
-While a retry is allowed, Roy retries and does not publish the same status change under a new `id`, since only a repeated `id` lets the subscriber find a duplicate.
 
 A retry reuses the same event `id`.
 It is the same event again, with the same `context.versionId` and `context.priorVersionId`, so the subscriber checks for a repeated `id` before it compares versions.

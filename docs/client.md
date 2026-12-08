@@ -332,6 +332,9 @@ Without a handler the client answers a status change with an error, and Roy show
 Roy waits 10 seconds for the answer, then shows the action as not confirmed and offers a retry.
 The handler runs on.
 When it resolves later, the client still answers and closes the report, and Roy takes that as the confirmation.
+Until Roy has an answer it sends nothing else for that report, neither a draft nor a second sign, since the first may still succeed.
+It can only send the same action again, as [the duplicate rule](#the-duplicate-rule) describes.
+When the handler throws later, Roy is free again.
 
 ### Errors from a handler
 

@@ -19,6 +19,8 @@ export type StatusChange = {
   action: StatusAction;
   result: "pending" | Outcome["result"];
   reason?: string;
+  /** It may have been performed, so Roy publishes nothing else for the report but a retry. */
+  unresolved?: true;
 };
 
 export type ReportState = {
