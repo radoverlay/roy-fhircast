@@ -1,6 +1,7 @@
 {
   "$schema": "./scenario.schema.json",
-  "title": "The page closes the report while a sign is unanswered, and the close does not confirm the sign",
+  "title": "A subscriber closes the report while a sign is unanswered, and the close does not confirm the sign",
+  "consumers": ["hub"],
   "given": ["04-draft-saved"],
   "steps": [
     {

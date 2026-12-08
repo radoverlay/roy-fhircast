@@ -442,6 +442,12 @@ It has the same context keys as open, each a full resource with the [required fi
 The report's `id` is that of the open report, and its `status` is the status the subscriber has stored.
 It needs no `presentedForm`.
 A close that completes a status change names the status event, as [confirming a status change](#confirming-a-status-change) describes.
+
+A subscriber whose case leaves the screen while it performs a status change holds its close back until the change has ended.
+It then publishes the close that fits: one that names the status event when the change succeeded, and a plain one otherwise.
+A plain close sent while the change is being performed would tell Roy that the case closed without it, and a change that then succeeds would be lost to Roy.
+The client does this, so a status handler that never settles holds the close for as long as the page lives.
+
 After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
 
 A subscriber lets go of its report in the same way when another subscriber's close names it.

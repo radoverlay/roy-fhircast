@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import { buildCase } from "../fhir/build.ts";
-import { buildEvent, closeContext, openContext, updateContext } from "../fhir/events.ts";
+import {
+  buildEvent,
+  closeContext,
+  openContext,
+  statusEventOf,
+  updateContext,
+} from "../fhir/events.ts";
 import type { Hub } from "../hub/hub.ts";
 import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
@@ -218,6 +224,63 @@ test("a retry does not run a handler that is still running, or one that succeede
   await expect.poll(() => connected.link.report).toBeUndefined();
   expect(runs).toBe(1);
   expect(observed.events.filter(({ type }) => type === "event")).toHaveLength(1);
+});
+
+/** The status event that each close names, for the closes that the hub accepted. */
+function namedByCloses(hub: Hub) {
+  const observed = watch(hub);
+  return () =>
+    observed.events.flatMap((seen) =>
+      seen.type === "event" && seen.event.event["hub.event"] === EVENTS.close
+        ? [statusEventOf(seen.event.event.context[0]?.resource ?? {})]
+        : [],
+    );
+}
+
+test("a close during a status change waits for it, and names it when it succeeded", async () => {
+  const { hub, link, browser } = await opened();
+  const step = gate();
+  let running = false;
+  link.onReportStatus(() => {
+    running = true;
+    return step.passed;
+  });
+  const closed = namedByCloses(hub);
+  const sign = hub.setStatus("sign", "Befund");
+  await expect.poll(() => running).toBe(true);
+  const sent = browser.requests.length;
+
+  // The case leaves the screen while the backend signs.
+  const left = link.closeReport();
+  await new Promise(setImmediate);
+  expect(browser.requests).toHaveLength(sent);
+  expect(link.report?.id).toBe("report-1");
+
+  step.open();
+  expect(await sign).toMatchObject({ result: "confirmed", by: "answer" });
+  await left;
+  expect(hub.report).toBeUndefined();
+  expect(closed()).toEqual([(await sign).eventId]);
+});
+
+test("a close during a status change that fails follows as a plain close", async () => {
+  const { hub, link } = await opened();
+  const step = gate();
+  let running = false;
+  link.onReportStatus(async () => {
+    running = true;
+    await step.passed;
+    throw new Refusal("The report is locked.");
+  });
+  const closed = namedByCloses(hub);
+  const sign = hub.setStatus("sign");
+  await expect.poll(() => running).toBe(true);
+  const left = link.closeReport();
+  step.open();
+  expect(await sign).toMatchObject({ result: "failed", reason: "The report is locked." });
+  await left;
+  expect(hub.report).toBeUndefined();
+  expect(closed()).toEqual([undefined]);
 });
 
 test("once a status change succeeded, the report takes no later update", async () => {

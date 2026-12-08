@@ -256,6 +256,11 @@ The promise resolves once the hub holds no report of this link.
 When an open is still on its way, the close follows it, and the promise waits for both.
 A later `openReport` ends the wait.
 
+`closeReport` called while a [status handler](#performing-a-status-change) is running is held until the handler settles.
+When the handler resolved, the client publishes the close that completes the status change, so Roy shows the report as signed even though the case left the screen meanwhile.
+When it threw, the client publishes a plain close.
+A status handler that never settles therefore holds the close, and Roy keeps the report open, for as long as the page lives.
+
 ### The open report
 
 `link.report` is the report that this link has open at the hub, or `undefined`.

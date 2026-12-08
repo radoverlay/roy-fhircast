@@ -158,6 +158,8 @@ export function createReports(connection: Connection) {
   let queue = Promise.resolve();
   /** Whether the handler succeeded, for each update handled lately, by event id. */
   const handled = new Map<string, boolean>();
+  /** The id of the report whose status handler is running. */
+  let performing: string | undefined;
 
   function endCloses() {
     for (const resolve of closers.splice(0)) resolve();
@@ -222,7 +224,10 @@ export function createReports(connection: Connection) {
 
   /** Publishes until the hub has open what the page wants open. One run at a time. */
   async function reconcile(): Promise<void> {
-    if (reconciling || !connected() || wanted === atHub) return;
+    // A close waits for a status change that is being performed. Sent now, it would tell Roy
+    // that the case closed without the change, and a change that then succeeds would be lost.
+    const held = !wanted && atHub !== undefined && performing === idOf(atHub);
+    if (reconciling || !connected() || wanted === atHub || held) return;
     reconciling = true;
     try {
       await step();
@@ -317,15 +322,20 @@ export function createReports(connection: Connection) {
       if (!handler) return answer(501, "The subscriber does not handle status changes.");
       run = () => handler(action, { ...meta, ...(text !== undefined && { text }) });
     }
+    if (action !== "draft") performing = reportId;
     try {
       await run();
     } catch (error) {
+      performing = undefined;
       remember(handled, event.id, false);
       // An error from the page's backend may hold patient data, so only the two errors that
       // were made for Roy carry their message across.
-      if (error instanceof Refusal) return answer(409, error.message);
-      return answer(500, error instanceof Failure ? error.message : FAILED);
+      if (error instanceof Refusal) answer(409, error.message);
+      else answer(500, error instanceof Failure ? error.message : FAILED);
+      // A close that waited for the status change goes out now, and names no event.
+      return void reconcile();
     }
+    performing = undefined;
     remember(handled, event.id, true);
     // The subscriber has now stored this much, which a later open or close carries.
     // The page may have opened the same report again while the handler ran.
@@ -337,7 +347,8 @@ export function createReports(connection: Connection) {
     }
     answer(200);
     // A status change that succeeded ends with a close that carries the stored status.
-    if (action !== "draft" && wanted && idOf(wanted) === reportId) replaceWanted(undefined);
+    // A close that the page asked for meanwhile has waited, and names the event too.
+    if (action !== "draft" && (!wanted || idOf(wanted) === reportId)) replaceWanted(undefined);
   }
 
   /** Lets go of a report that the page replaced before the hub had it. */
