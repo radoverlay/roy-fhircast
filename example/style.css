@@ -51,6 +51,12 @@ label {
   margin-right: 1rem;
 }
 
+#notice {
+  font-size: 0.85rem;
+  margin: 0;
+  opacity: 0.75;
+}
+
 #roy-status {
   font-weight: bold;
   margin-right: 0.75rem;
