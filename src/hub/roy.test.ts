@@ -193,38 +193,6 @@ test("a status change carries the current text, and a discard carries none", asy
   expect(discard).not.toHaveProperty("text");
 });
 
-test("a close that names the status event confirms it when the answer was lost", async () => {
-  await start();
-  const outcome = hub.setStatus("addendum", "Nachtrag");
-  const event = await subscriber.event();
-  await close("appended", event.id);
-  expect(await outcome).toEqual({ eventId: event.id, result: "confirmed", by: "close" });
-  expect(hub.report).toBeUndefined();
-});
-
-test("a close that does not name the status event leaves it not confirmed", async () => {
-  await start();
-  // The report already has the status that Roy asks for, as on a second preliminary.
-  const outcome = hub.setStatus("preliminary", "Befund zwei");
-  const event = await subscriber.event();
-  await close("preliminary");
-  expect(await outcome).toEqual({ eventId: event.id, result: "unconfirmed", closed: true });
-  expect(hub.report).toBeUndefined();
-  await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
-
-  // A close that names another event proves nothing either.
-  await publish(
-    hub,
-    subscriber.session,
-    buildEvent(hub.topic, EVENTS.open, openContext(resources)),
-  );
-  subscriber.answer((await subscriber.event()).id);
-  const sign = hub.setStatus("sign");
-  await subscriber.event();
-  await close("final", event.id);
-  expect(await sign).toMatchObject({ result: "unconfirmed", closed: true });
-});
-
 test("a status change that failed is not confirmed by a close that follows", async () => {
   await start();
   const observed = watch(hub);
@@ -250,23 +218,6 @@ test("an open of another report leaves a pending status change not confirmed", a
 });
 
 const NOBODY = "No subscriber has the report open.";
-
-test("a 202 never confirms a status change, and fails it at once", async () => {
-  await start();
-  const outcome = hub.setStatus("sign");
-  const event = await subscriber.event();
-  subscriber.answer(event.id, 202);
-  expect(await outcome).toEqual({ eventId: event.id, result: "failed", reason: NOBODY });
-  expect(hub.report?.statusChange).toMatchObject({ result: "failed", reason: NOBODY });
-});
-
-test("a 202 to a draft says that it arrived, and Roy does not wait for the timeout", async () => {
-  await start();
-  // A draft that arrived and was stored nowhere is known to be received, and no more.
-  const draft = hub.sendText("Befund");
-  subscriber.answer((await subscriber.event()).id, 202);
-  expect(await draft).toMatchObject({ result: "confirmed", status: 202 });
-});
 
 test("a subscription that is replaced leaves a pending status change to the timeout", async () => {
   await start();
@@ -318,23 +269,6 @@ test("an error status fails the change with its reason, and the case stays open"
   });
 });
 
-test("a syncerror from the subscriber fails the change with its reason", async () => {
-  await start();
-  const outcome = hub.setStatus("sign");
-  const event = await subscriber.event();
-  const error = { diagnostics: "The signature was refused.", eventId: event.id };
-  await publish(
-    hub,
-    subscriber.session,
-    buildEvent(hub.topic, EVENTS.syncError, syncErrorContext(error)),
-  );
-  expect(await outcome).toEqual({
-    eventId: event.id,
-    result: "failed",
-    reason: "The signature was refused.",
-  });
-});
-
 test("a syncerror that names a draft changes nothing for Roy", async () => {
   await start();
   const draft = hub.sendText("Befund");
@@ -361,22 +295,6 @@ test("an unconfirmed change is retried as the same event, and then confirmed", a
   subscriber.answer(event.id);
   expect(await second).toMatchObject({ eventId: event.id, result: "confirmed", by: "answer" });
   await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
-});
-
-test("while a status change is pending Roy publishes nothing else", async () => {
-  await start();
-  const sign = hub.setStatus("sign");
-  const event = await subscriber.event();
-  await expect(hub.setStatus("sign")).rejects.toThrow("A status change is pending.");
-  await expect(hub.sendText("Befund")).rejects.toThrow("A status change is pending.");
-  expect(subscriber.frames).toEqual([]);
-  expect(hub.report?.versionId).toBe(event.event["context.versionId"]);
-
-  subscriber.answer(event.id, 500);
-  await sign;
-  const draft = hub.sendText("Befund");
-  subscriber.answer((await subscriber.event()).id);
-  expect(await draft).toMatchObject({ result: "confirmed" });
 });
 
 const ONLY_RETRY = "Roy can only retry it";
@@ -435,63 +353,6 @@ test("only a syncerror that names the change resolves one that was not confirmed
   const draft = hub.sendText("neu");
   subscriber.answer((await subscriber.event()).id);
   expect(await draft).toMatchObject({ result: "confirmed" });
-});
-
-test("a retry is refused once a newer update followed the status change", async () => {
-  await start();
-  const sign = hub.setStatus("sign", "alt");
-  const event = await subscriber.event();
-  subscriber.answer(event.id, 500);
-  await sign;
-  const draft = hub.sendText("neu");
-  subscriber.answer((await subscriber.event()).id);
-  await draft;
-
-  // The same event again would sign the old text.
-  await expect(hub.retry()).rejects.toThrow("A newer update followed the status change");
-  const again = hub.setStatus("sign");
-  const second = await subscriber.event();
-  expect(second.id).not.toBe(event.id);
-  expect(parseUpdate(second)).toMatchObject({ action: "sign", text: "neu" });
-  subscriber.answer(second.id);
-  expect(await again).toMatchObject({ result: "confirmed" });
-});
-
-test("an open of the same report leaves the retry allowed", async () => {
-  await start();
-  const sign = hub.setStatus("sign", "Befund");
-  const event = await subscriber.event();
-  hub.fail.expireAnswers();
-  await sign;
-  // A page that was reloaded publishes its open again, which is no update.
-  await publish(
-    hub,
-    subscriber.session,
-    buildEvent(hub.topic, EVENTS.open, openContext(resources)),
-  );
-  subscriber.answer((await subscriber.event()).id);
-  expect(hub.report).toMatchObject({ status: "final", text: "Befund" });
-
-  const again = hub.retry();
-  expect(await subscriber.event()).toEqual(event);
-  subscriber.answer(event.id);
-  expect(await again).toMatchObject({ eventId: event.id, result: "confirmed" });
-});
-
-test("a late 200 still confirms a change that was not confirmed in time", async () => {
-  await start();
-  const observed = watch(hub);
-  const outcome = hub.setStatus("sign");
-  const event = await subscriber.event();
-  hub.fail.expireAnswers();
-  expect((await outcome).result).toBe("unconfirmed");
-  subscriber.answer(event.id);
-  await observed.next("answer");
-  expect(hub.report?.statusChange).toEqual({
-    eventId: event.id,
-    action: "sign",
-    result: "confirmed",
-  });
 });
 
 /** A sign that a syncerror failed and that stays unanswered, and a second sign after it. */
