@@ -100,19 +100,17 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     report,
 
     /** Publishes a draft. A 200 or a 202 confirms it. */
-    async sendText(text: string): Promise<Outcome> {
-      return publish(prepare("draft", text));
-    },
+    sendText: async (text: string): Promise<Outcome> => publish(prepare("draft", text)),
 
     /** Publishes a status change, with the given text or else the current one. */
-    async setStatus(action: StatusAction, text = topic.report?.text): Promise<Outcome> {
+    setStatus: async (action: StatusAction, text = topic.report?.text): Promise<Outcome> => {
       const update = prepare(action, action === "discard" ? undefined : text);
       setStatusChange(update);
       return publish(update);
     },
 
     /** Publishes the failed or unconfirmed status change again, as the same event. */
-    async retry(): Promise<Outcome> {
+    retry: async (): Promise<Outcome> => {
       if (
         !statusChange ||
         statusChange.reportId !== topic.report?.id ||

@@ -228,6 +228,16 @@ export async function startHub(options: HubOptions = {}) {
       return subscribers.list();
     },
 
+    /** Roy publishes a draft of the report text. A 200 or a 202 confirms it. */
+    sendText: roy.sendText,
+    /**
+     * Roy publishes a sign, preliminary sign, addendum or discard, with the given text or else
+     * the current one. The outcome follows the spec's "Confirming a status change".
+     */
+    setStatus: roy.setStatus,
+    /** Roy publishes the failed or unconfirmed status change again, under the same event id. */
+    retry: roy.retry,
+
     /** Calls the listener with each observer event, until the returned function is called. */
     observe(listener: (event: HubEvent) => void) {
       listeners.add(listener);
