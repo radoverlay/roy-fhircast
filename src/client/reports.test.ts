@@ -104,6 +104,10 @@ test("facts that cannot make a report are rejected before anything is sent", asy
   await expect(link.openReport({ ...CASE, studies: [] })).rejects.toThrow(
     "A report covers at least one study.",
   );
+  // A page in plain JavaScript may leave a part out, which rejects too and does not throw.
+  const partial: Case = Object({ report: CASE.report, patient: CASE.patient });
+  await expect(link.openReport(partial)).rejects.toThrow("A report covers at least one study.");
+  await expect(link.openReport(Object({ studies: CASE.studies }))).rejects.toThrow(TypeError);
   expect(browser.requests).toEqual([]);
 });
 

@@ -346,15 +346,13 @@ export function createReports(connection: Connection) {
     /** Roy restarted: the hub holds no report, so an open one is published again. */
     restarted: () => setAtHub(undefined),
 
-    open(facts: Case): Promise<void> {
+    // Async, so that facts of the wrong shape reject too, as a page in plain JavaScript may
+    // pass them.
+    async open(facts: Case): Promise<void> {
       if (!REPORT_ID.test(facts.report.id)) {
-        return Promise.reject(
-          new Error("A report id is 1 to 64 letters, digits, hyphens and dots."),
-        );
+        throw new Error("A report id is 1 to 64 letters, digits, hyphens and dots.");
       }
-      if (facts.studies.length === 0) {
-        return Promise.reject(new Error("A report covers at least one study."));
-      }
+      if (!facts.studies?.length) throw new Error("A report covers at least one study.");
       const report = { resources: buildCase(facts), opened: deferred(), closed: deferred() };
       replaceWanted(report);
       return report.opened.promise;
