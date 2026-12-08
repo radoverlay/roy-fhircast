@@ -20,15 +20,8 @@ It does not claim conformance to FHIRcast or IRA.
 ## Status
 
 This repository is experimental, and is for developers of a subscriber who want to try the link and tell us what does not fit.
-Know these limits before you start:
-
-- Nothing here is stable: there are no releases, no package and no version numbers, and any part may change with any commit.
-- The hub in Roy Desktop is not released yet, so a subscriber can only be developed against the stand-in hub in this repository.
-- The client and the example page have been tried in one setup: Chrome on Windows, from a page served at `http://localhost` or `http://127.0.0.1`.
-- A public HTTPS page, the browser's permission prompt that applies to it, and every other browser are untried.
-- Safari blocks a secure page from reaching the hub, and is not supported.
-- The stand-in hub, the example and the tests need Node 26 or later, while the client itself runs in the browser.
-- The pairing design has not had an independent security review yet.
+There are no releases yet, and any part may change.
+The hub in Roy Desktop is not released yet, so a subscriber is developed against the stand-in hub in this repository.
 
 ## Where to start
 
@@ -38,7 +31,7 @@ Know these limits before you start:
 | [Using the client](docs/client.md)            | The guide to the browser client in `src/client`.                      |
 | [The protocol](spec/protocol.md)              | The design, the pairing and its limits, and the rules for a sign.     |
 | [The scenarios](scenarios/README.md)          | The expected exchanges as JSON files, which are the precise contract. |
-| [Browser access to loopback](docs/browser.md) | How a page reaches a hub on the same machine, and what is untried.    |
+| [Browser access to loopback](docs/browser.md) | How a page reaches a hub on the same machine.                         |
 
 ## Running it
 

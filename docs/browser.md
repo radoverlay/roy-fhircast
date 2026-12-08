@@ -4,7 +4,7 @@ How a browser page reaches the hub at `127.0.0.1`.
 This is not part of the [protocol](../spec/protocol.md), and it will change as browsers do.
 The client follows these rules, so a subscriber that uses it need only start the first connection from a click.
 
-Most of this page is not yet observed.
+Much of this page is not yet observed.
 [What has been observed](#what-has-been-observed) is the short list of what was seen in a real browser, and everything else comes from the browsers' documentation.
 
 ## Rules
@@ -63,9 +63,19 @@ Only the following has been seen in a real browser: Chrome 158 on Windows, with 
 - After a reload the tab found its open event id in `sessionStorage`, and a draft and a sign that the hub sent right behind the socket's confirmation were handled.
 - The client and the example page wrote nothing to the console.
 
+### On a public page
+
+Seen in Chrome on Windows, with the example page at `https://radoverlay.github.io/roy-fhircast/` and the stand-in hub.
+
+- The first click on "Connect to Roy" showed the browser's permission prompt.
+  It read "radoverlay.github.io wants to: Access other apps and services on this device", with the buttons "Allow" and "Block".
+- After "Allow", the page's requests reached the hub.
+  The hub had been started without `--origin https://radoverlay.github.io`, so it answered them 403 and no pairing was asked for.
+
 ## Not yet observed
 
-A public HTTPS page, the permission prompt itself, an iframe, a managed browser, a duplicated tab, and every browser other than Chrome remain untried.
+On a public HTTPS page, everything after the permission prompt is allowed remains untried.
+So do an iframe, a managed browser, a duplicated tab, and every browser other than Chrome.
 
 ### What to observe on a public page
 

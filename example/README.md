@@ -74,8 +74,8 @@ This page opens the case in its address again on every load, and the replay repo
 
 ## On a public page
 
-The same page is published at `https://radoverlay.github.io/roy-fhircast/`, once it has been deployed.
-There it is a public HTTPS page that reaches a hub on your own machine, which is the setup that [browser access to loopback](../docs/browser.md) is about, and which has not been tried yet.
+The same page is published at `https://radoverlay.github.io/roy-fhircast/`.
+There it is a public HTTPS page that reaches a hub on your own machine, which is the setup that [browser access to loopback](../docs/browser.md) is about, and which has only been tried as far as the browser's permission prompt.
 
 ```sh
 pnpm run hub --origin https://radoverlay.github.io
