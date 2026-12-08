@@ -286,9 +286,28 @@ The hub then drops the shared content.
 ### Content versions
 
 The hub assigns a `context.versionId` at open and on every update.
-A publisher sends the current version in the `context.versionId` of its update request.
-The hub broadcasts the update with a new `context.versionId` and the earlier one as `context.priorVersionId`.
-The hub rejects an update based on an old version with a 4xx.
+It adds the version to the `event` object of the open event it broadcasts.
+A version is an opaque string, unique within the topic.
+
+A publisher sends the version it holds as `context.versionId` in the `event` object of its update request, with no `context.priorVersionId`.
+
+```json
+{
+  "timestamp": "2026-01-15T14:05:40.000Z",
+  "id": "5b0f6f0a-91c5-4a55-8a0e-0c6f3f1e2d77",
+  "event": {
+    "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+    "hub.event": "DiagnosticReport-update",
+    "context.versionId": "efcac43a-ad37-4d2b-b9d4-4b2a0a1e5f4e",
+    "context": []
+  }
+}
+```
+
+The `context` is abbreviated here.
+The hub broadcasts the update with a new `context.versionId` and the earlier one as `context.priorVersionId`, as in the example under [DiagnosticReport-update](#diagnosticreport-update).
+The hub answers 409 to an update whose `context.versionId` is not the current version, and broadcasts nothing.
+FHIRcast asks only for a 4xx here.
 
 ### Get current context
 
