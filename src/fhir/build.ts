@@ -35,8 +35,8 @@ export type StudyFacts = {
   procedure?: string;
   reasonForExam?: string;
   orderComments?: string;
-  /** A FHIR `dateTime`. */
-  date?: string;
+  /** When the study began, as a FHIR `dateTime`, such as `2026-01-15T09:30:00+01:00`. Include the time and its zone when known. */
+  started?: string;
 };
 
 export type ReportFacts = {
@@ -98,7 +98,7 @@ function buildImagingStudies(studies: StudyFacts[], patient: Patient): ImagingSt
     ],
     status: "available",
     subject: referenceTo(patient),
-    ...(facts.date && { started: facts.date }),
+    ...(facts.started && { started: facts.started }),
     ...(facts.modalities?.length && {
       modality: facts.modalities.map((code) => ({ system: DICOM_MODALITY_SYSTEM, code })),
     }),

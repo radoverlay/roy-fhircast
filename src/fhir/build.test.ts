@@ -14,7 +14,7 @@ const full = buildCase({
       procedure: "CT chest without contrast",
       reasonForExam: "Cough",
       orderComments: "Synthetic comment",
-      date: "2026-01-15T13:30:00Z",
+      started: "2026-01-15T13:30:00Z",
     },
     { accession: "ACC-0002" },
   ],

@@ -411,7 +411,7 @@ The client takes named arguments for the known facts and writes each to its stan
 | Procedure                     | `ImagingStudy.procedureCode[].text`                                                   |
 | Reason for exam               | `ImagingStudy.reasonCode[].text`                                                      |
 | Order comments                | `ImagingStudy.note[].text`                                                            |
-| Study date                    | `ImagingStudy.started`                                                                |
+| Study start, date and time    | `ImagingStudy.started`                                                                |
 | Report id                     | `DiagnosticReport.id` and `DiagnosticReport.identifier`                               |
 
 The report id must be a valid FHIR `id`: 1 to 64 letters, digits, hyphens and dots.

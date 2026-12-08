@@ -159,16 +159,17 @@ const facts: Case = {
 Three facts are required: `report.id`, `patient.id`, and at least one study with its `accession`.
 Everything else may be left out, so a site decides how much of the patient it shows Roy.
 
-| Fact                  | Meaning                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `report.id`           | The subscriber's own id for the report: 1 to 64 letters, digits, hyphens and dots.                      |
-| `report.status`       | The FHIR status that the subscriber has stored. Leave it out when nothing is written yet.               |
-| `report.text`         | The report text that the subscriber has stored, if any, as plain text.                                  |
-| `patient.id`          | The medical record number.                                                                              |
-| `patient`, the rest   | `name`, `birthDate` as `YYYY-MM-DD`, and `sex` as `male`, `female`, `other` or `unknown`.               |
-| `studies[].accession` | The accession number. A report that covers several accessions lists each as a study.                    |
-| `studies[]`, the rest | `studyInstanceUid`, `modalities`, `description`, `procedure`, `reasonForExam`, `orderComments`, `date`. |
-| `facts`               | Any other fact, as a `label` and a `value` that Roy shows to the radiologist.                           |
+| Fact                  | Meaning                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `report.id`           | The subscriber's own id for the report: 1 to 64 letters, digits, hyphens and dots.              |
+| `report.status`       | The FHIR status that the subscriber has stored. Leave it out when nothing is written yet.       |
+| `report.text`         | The report text that the subscriber has stored, if any, as plain text.                          |
+| `patient.id`          | The medical record number.                                                                      |
+| `patient`, the rest   | `name`, `birthDate` as `YYYY-MM-DD`, and `sex` as `male`, `female`, `other` or `unknown`.       |
+| `studies[].accession` | The accession number. A report that covers several accessions lists each as a study.            |
+| `studies[].started`   | When the study began, as a date and time with its zone, such as `2026-01-15T09:30:00+01:00`.    |
+| `studies[]`, the rest | `studyInstanceUid`, `modalities`, `description`, `procedure`, `reasonForExam`, `orderComments`. |
+| `facts`               | Any other fact, as a `label` and a `value` that Roy shows to the radiologist.                   |
 
 `ACTION_STATUS` maps each action to the status it leaves, such as `sign` to `final`.
 A backend can store `ACTION_STATUS[action]` and pass it back as `report.status` at the next open.

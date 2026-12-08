@@ -90,7 +90,7 @@
             "procedure": "Synthetic procedure",
             "reasonForExam": "Synthetic reason for exam",
             "orderComments": "Synthetic order comment",
-            "date": "2026-01-15T09:30:00Z"
+            "started": "2026-01-15T09:30:00Z"
           },
           { "accession": "TEST-ACC-0003", "modalities": ["CT", "PT"] }
         ],
