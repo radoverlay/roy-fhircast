@@ -1,19 +1,8 @@
 import type { EventEnvelope, User } from "../protocol/messages.ts";
-import type { Action } from "../protocol/status.ts";
-
-/** What the hub logs: names, ids and statuses, never message contents. */
-export type LogEntry = {
-  what: string;
-  /** An event name or a request line. */
-  name?: string;
-  id?: string;
-  status?: number;
-};
+import type { StatusAction } from "../protocol/status.ts";
 
 /** A connected subscriber, by the `client.name` it paired with, and who is signed in there. */
 export type SubscriberInfo = { name: string; user: User };
-
-export type StatusAction = Exclude<Action, "draft">;
 
 /** How an update from Roy ended, as in the spec's "Confirming a status change". */
 export type Outcome = { eventId: string } & (

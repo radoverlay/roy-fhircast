@@ -10,6 +10,9 @@ export const ACTION_STATUS = {
 export type Action = keyof typeof ACTION_STATUS;
 export type ActionStatus = (typeof ACTION_STATUS)[Action];
 
+/** A sign, preliminary sign, addendum or discard: every action but a draft. */
+export type StatusAction = Exclude<Action, "draft">;
+
 const STATUS_ACTION = new Map<string, Action>([
   ["partial", "draft"],
   ["preliminary", "preliminary"],

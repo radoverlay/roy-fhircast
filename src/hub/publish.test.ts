@@ -14,7 +14,8 @@ import {
   subscribe,
   type TestSubscriber,
 } from "./testing.ts";
-import type { HubEvent, LogEntry } from "./types.ts";
+import type { LogEntry } from "../protocol/log.ts";
+import type { HubEvent } from "./types.ts";
 
 let hub: Hub;
 

@@ -5,7 +5,8 @@ import { clearLine, createInterface, cursorTo } from "node:readline";
 import { parseArgs } from "node:util";
 import { startHub } from "./hub.ts";
 import type { PairingRequest } from "./sessions.ts";
-import type { Outcome, StatusAction } from "./types.ts";
+import type { StatusAction } from "../protocol/status.ts";
+import type { Outcome } from "./types.ts";
 
 const { values: flags } = parseArgs({
   options: {

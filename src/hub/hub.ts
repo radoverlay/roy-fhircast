@@ -10,7 +10,8 @@ import { createRoy } from "./roy.ts";
 import { createSessions, type PairingPolicy, type Session } from "./sessions.ts";
 import { createSubscribers } from "./subscribers.ts";
 import { createTopic } from "./topic.ts";
-import type { HubEvent, LogEntry, SubscriberInfo } from "./types.ts";
+import type { LogEntry } from "../protocol/log.ts";
+import type { HubEvent, SubscriberInfo } from "./types.ts";
 
 export type HubOptions = {
   /** Defaults to 44769. Pass 0 for any free port. */

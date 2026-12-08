@@ -2,9 +2,9 @@ import { buildEvent, parseSyncError, updateContext } from "../fhir/events.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import type { AnswerFrame, EventEnvelope } from "../protocol/messages.ts";
 import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
-import { type Action, actionForStatus } from "../protocol/status.ts";
+import { type Action, actionForStatus, type StatusAction } from "../protocol/status.ts";
 import type { Topic } from "./topic.ts";
-import type { HubEvent, Outcome, ReportState, StatusAction } from "./types.ts";
+import type { HubEvent, Outcome, ReportState } from "./types.ts";
 
 /** An update that Roy published, kept while its outcome can still change. */
 type Update<A extends Action = Action> = {

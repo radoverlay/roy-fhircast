@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { PATHS } from "../protocol/constants.ts";
 import { MAX_BODY_BYTES } from "./http.ts";
 import { type Hub, type HubOptions, startHub } from "./hub.ts";
-import type { LogEntry } from "./types.ts";
+import type { LogEntry } from "../protocol/log.ts";
 import { ORIGIN, request } from "./testing.ts";
 
 let hub: Hub;

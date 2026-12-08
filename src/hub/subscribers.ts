@@ -8,7 +8,8 @@ import type {
   EventEnvelope,
 } from "../protocol/messages.ts";
 import { isSuccess, knownEvent, parseFrame } from "../protocol/parse.ts";
-import type { HubEvent, LogEntry, SubscriberInfo } from "./types.ts";
+import type { LogEntry } from "../protocol/log.ts";
+import type { HubEvent, SubscriberInfo } from "./types.ts";
 
 /** What a subscribe request asked for. `events` is kept as sent, to echo it. */
 type Subscription = { info: SubscriberInfo; events: string };
