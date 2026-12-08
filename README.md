@@ -21,18 +21,21 @@ It does not claim complete conformance to FHIRcast or IRA.
 
 This repository is experimental.
 It could become a way for other applications to integrate with Roy, but that is still to be determined.
-Nothing here is stable yet.
+Nothing here is stable, and any part may change.
 
-What exists so far, all of it a draft:
+The hub in Roy Desktop is not released yet.
+Until it is, a subscriber can only be developed against the stand-in hub in this repository.
+
+What is here, all of it a draft:
 
 - [the protocol](spec/protocol.md), a written specification
 - [a browser client](docs/client.md) for subscribers, in TypeScript under `src/client`
 - [a stand-in hub](#stand-in-hub) that plays Roy's side, for developing without Roy Desktop
 - [scenarios](#scenarios) that define the expected exchanges, as JSON files under `scenarios`
+- [an example page](#example-page), a minimal subscriber to read and to try
 
-Still planned:
-
-- a minimal example page
+The client and the example page have been tried in one browser, Chrome on Windows, from a page served at `http://localhost`.
+The client has not been tried from a public HTTPS page, where the browser's permission prompt applies, or in any other browser.
 
 ## Browser client
 
@@ -88,6 +91,18 @@ pnpm run hub --scenario 04-draft-saved  # a page against one scenario
 
 At the stand-in's prompt, `scenarios` lists the scenarios for a page and `scenario <name>` replays one.
 The stand-in performs Roy's side, says what the page should do next, and reports where the page diverged from the scenario.
+
+## Example page
+
+`example` holds a minimal subscriber: a tiny fake worklist in plain HTML, CSS and one script, with no framework and no bundler.
+It shows the whole integration in one file, and its fake backend can be made to fail, refuse or stall, so that every path can be seen.
+
+```sh
+pnpm run hub      # the stand-in hub, in one terminal
+pnpm run example  # the page at http://localhost:8000, in another
+```
+
+[The example's README](example/README.md) says how to use it, and how to replay a scenario against it.
 
 ## Development
 

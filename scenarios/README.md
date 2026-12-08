@@ -234,7 +234,8 @@ It then prints that the page followed the scenario, or the step and the field wh
 It never prints the contents of a message.
 
 A replay first forgets every pairing and restarts Roy, so the page has to connect again.
-The page must open the case that the scenario names, with the facts in `fixtures.json`.
+The page must open the case that the scenario names, with the facts in `fixtures.json` and nothing stored for the report yet.
+The [example page](../example/README.md#replaying-a-scenario) can be driven through a replay by hand.
 The steps of the given scenarios only set the scene: what does not fit them is passed over, so a page that first tries an old pairing still gets to the start.
 The scenario's own steps are held to strictly, so start the scenarios about pairing and sessions from a page that holds no pairing.
 
