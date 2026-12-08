@@ -193,7 +193,8 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       if (name === EVENTS.syncError) {
         const error = parseSyncError(envelope);
         const update = error?.eventId ? updates.get(error.eventId) : statusChange;
-        if (!error || !update) return;
+        // Only a status change fails this way. A draft has the answers of its subscribers.
+        if (!error || !update || update.action === "draft") return;
         const reason = error.diagnostics ?? "The subscriber reported an error.";
         if (error.eventId) update.unresolved = false;
         settle(update, { eventId: update.event.id, result: "failed", reason });

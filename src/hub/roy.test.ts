@@ -353,6 +353,17 @@ test("a syncerror from the subscriber fails the change with its reason", async (
   });
 });
 
+test("a syncerror that names a draft changes nothing for Roy", async () => {
+  await start();
+  const draft = hub.sendText("Befund");
+  const event = await subscriber.event();
+  const context = syncErrorContext({ diagnostics: "Something else failed.", eventId: event.id });
+  await publish(hub, subscriber.session, buildEvent(hub.topic, EVENTS.syncError, context));
+  await subscriber.event();
+  subscriber.answer(event.id);
+  expect(await draft).toMatchObject({ result: "confirmed", status: 200 });
+});
+
 test("an unconfirmed change is retried as the same event, and then confirmed", async () => {
   await start();
   const first = hub.setStatus("sign", "Befund");
