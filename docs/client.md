@@ -187,3 +187,6 @@ const link = await connect({ app, user, log: (entry) => console.debug("roy", ent
 
 The [stand-in hub](../README.md#stand-in-hub) plays Roy's side.
 Start it with `pnpm run hub`, connect a page served from `http://localhost`, and drive Roy from its prompt.
+
+The stand-in can also check the page against a [scenario](../scenarios/README.md#replaying-a-scenario-against-a-page).
+`pnpm run hub --scenario 04-draft-saved` plays Roy's side of that scenario, says what the page should do at each step, and reports where the page diverged.

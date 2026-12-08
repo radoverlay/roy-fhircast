@@ -28,10 +28,10 @@ What exists so far, all of it a draft:
 - [the protocol](spec/protocol.md), a written specification
 - [a browser client](docs/client.md) for subscribers, in TypeScript under `src/client`
 - [a stand-in hub](#stand-in-hub) that plays Roy's side, for developing without Roy Desktop
+- [scenarios](#scenarios) that define the expected exchanges, as JSON files under `scenarios`
 
 Still planned:
 
-- test scenarios that define the expected exchanges
 - a minimal example page
 
 ## Browser client
@@ -63,9 +63,31 @@ It prints event names, ids and statuses, and never the contents of a message.
 | `--pairing <mode>`            | `ask` at the prompt, which is the default, or always `approve`, `deny` or `timeout`. |
 | `--pairing-timeout <seconds>` | How long a pairing request waits for a decision. Defaults to 60.                     |
 | `--pairings <file>`           | Keep pairings in a JSON file, so that they survive a restart of the stand-in.        |
+| `--scenario <name>`           | Replay a [scenario](#scenarios) against the page that connects.                      |
+| `--patience <seconds>`        | How long a replay waits for the page at each step. Defaults to 120.                  |
 
 Tests start the same hub in process with `startHub` from `src/hub/hub.ts`, and `src/hub/testing.ts` has helpers that pair, start a session and subscribe.
 The client's tests run the real client against it, with the helpers in `src/client/testing.ts`.
+
+## Scenarios
+
+`scenarios` holds the expected exchanges as JSON files, one per case: pairing, sessions, opening a report, drafts, signing, failures, reconnects and what each side must ignore.
+The files are independent of any language, and a hub written in another language should pass them too.
+[The scenario format](scenarios/README.md) describes the files precisely enough to write another runner.
+
+The code that runs them is under `src/scenarios`.
+
+- `hub.test.ts` plays the subscriber on the raw wire and checks the stand-in hub.
+- `client.test.ts` drives the real client and checks what it puts on the wire.
+- `replay.ts` lets the stand-in check a page in a browser.
+
+```sh
+pnpm exec vitest run src/scenarios      # the hub and the client against every scenario
+pnpm run hub --scenario 04-draft-saved  # a page against one scenario
+```
+
+At the stand-in's prompt, `scenarios` lists the scenarios for a page and `scenario <name>` replays one.
+The stand-in performs Roy's side, says what the page should do next, and reports where the page diverged from the scenario.
 
 ## Development
 
