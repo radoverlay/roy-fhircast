@@ -1,5 +1,6 @@
 import type { EventEnvelope, User } from "../protocol/messages.ts";
 import type { StatusAction } from "../protocol/status.ts";
+import type { Reply } from "./http.ts";
 
 /** A connected subscriber, by the `client.name` it paired with, and who is signed in there. */
 export type SubscriberInfo = { name: string; user: User };
@@ -44,3 +45,20 @@ export type HubEvent =
   | { type: "unanswered"; eventId: string; eventName: string; subscriber: SubscriberInfo }
   /** The open report changed, or closed. */
   | { type: "report"; report: ReportState | undefined };
+
+/**
+ * One message on the wire, as the hub saw it, for tools that check what a subscriber sends.
+ * It holds message contents, so it is never logged.
+ */
+export type WireMessage =
+  /** A request that passed the Host and Origin checks. `reply` settles with the hub's answer. */
+  | {
+      kind: "request";
+      method: string;
+      path: string;
+      origin: string;
+      token?: string;
+      body: string;
+      reply: Promise<Reply>;
+    }
+  | { kind: "frame"; from: "hub" | "subscriber"; data: string };

@@ -9,6 +9,7 @@ import { type Hub, type HubOptions, startHub } from "./hub.ts";
 import {
   connect,
   currentContext,
+  ORIGIN,
   pair,
   publish,
   request,
@@ -17,6 +18,7 @@ import {
   type TestSubscriber,
   watch,
 } from "./testing.ts";
+import type { WireMessage } from "./types.ts";
 
 let hub: Hub;
 
@@ -182,4 +184,33 @@ test("pairings kept in a file survive a restart of the stand-in", async () => {
   } finally {
     rmSync(directory, { recursive: true });
   }
+});
+
+test("a tap sees each request with its answer, and each frame in both directions", async () => {
+  await start();
+  const messages: WireMessage[] = [];
+  hub.tap((message) => messages.push(message));
+  const subscriber = await connect(hub);
+
+  const requests = messages.flatMap((message) => (message.kind === "request" ? [message] : []));
+  expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    "POST /pair",
+    "POST /session",
+    "POST /session/confirm",
+    "POST /hub",
+  ]);
+  const subscribed = requests[3];
+  expect(subscribed).toMatchObject({ origin: ORIGIN, token: subscriber.session.access_token });
+  expect(new URLSearchParams(subscribed?.body).get("hub.topic")).toBe(hub.topic);
+  expect(await subscribed?.reply).toMatchObject({ status: 202 });
+
+  hub.fail.sendFrame({ example: "a frame of no known kind" });
+  subscriber.socket.send("not a frame");
+  await expect
+    .poll(() => messages.flatMap((message) => (message.kind === "frame" ? [message] : [])))
+    .toEqual([
+      { kind: "frame", from: "hub", data: JSON.stringify(subscriber.confirmation) },
+      { kind: "frame", from: "hub", data: '{"example":"a frame of no known kind"}' },
+      { kind: "frame", from: "subscriber", data: "not a frame" },
+    ]);
 });

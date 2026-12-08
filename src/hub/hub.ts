@@ -11,7 +11,7 @@ import { createSessions, type PairingPolicy, type Session } from "./sessions.ts"
 import { createSubscribers } from "./subscribers.ts";
 import { createTopic } from "./topic.ts";
 import type { LogEntry } from "../protocol/log.ts";
-import type { HubEvent, SubscriberInfo } from "./types.ts";
+import type { HubEvent, SubscriberInfo, WireMessage } from "./types.ts";
 
 export type HubOptions = {
   /** Defaults to 44769. Pass 0 for any free port. */
@@ -69,6 +69,11 @@ export async function startHub(options: HubOptions = {}) {
     for (const listener of listeners) listener(event);
   };
 
+  const taps = new Set<(message: WireMessage) => void>();
+  const tap = (message: WireMessage) => {
+    for (const listener of taps) listener(message);
+  };
+
   const topic = createTopic();
   const sessions = createSessions({
     pairings: createPairingStore(options.pairingsFile),
@@ -83,6 +88,7 @@ export async function startHub(options: HubOptions = {}) {
     topicId: () => topic.id,
     log,
     emit,
+    tap,
     onAnswer: (answer) => roy.answered(answer),
   });
   const roy = createRoy({ topic, broadcast: subscribers.broadcast, answerTimeoutMs, emit });
@@ -123,16 +129,15 @@ export async function startHub(options: HubOptions = {}) {
   }
 
   /** The requests under `hub.url` that carry a token. */
-  async function routeHub(request: IncomingMessage, path: string): Promise<Reply> {
+  function routeHub(request: IncomingMessage, path: string, body: string): Reply {
     const session = sessions.authorize(request.headers.authorization);
     if (!session) return { status: 401 };
     const contentType = request.headers["content-type"] ?? "";
     if (request.method === "POST" && path === HUB_PATH) {
       if (contentType.startsWith("application/x-www-form-urlencoded")) {
-        return subscribe(session, new URLSearchParams(await readBody(request)));
+        return subscribe(session, new URLSearchParams(body));
       }
-      if (contentType.startsWith("application/json"))
-        return publish(session, await readBody(request));
+      if (contentType.startsWith("application/json")) return publish(session, body);
       return { status: 400 };
     }
     if (request.method === "GET" && path.startsWith(`${HUB_PATH}/`)) {
@@ -143,20 +148,24 @@ export async function startHub(options: HubOptions = {}) {
     return { status: 404 };
   }
 
-  async function route(request: IncomingMessage, path: string, from: string): Promise<Reply> {
-    const json = async () => parseJson(await readBody(request));
+  async function route(
+    request: IncomingMessage,
+    path: string,
+    from: string,
+    body: string,
+  ): Promise<Reply> {
     switch (`${request.method} ${path}`) {
       case `GET ${PATHS.configuration}`:
         return { status: 200, body: CONFIGURATION };
       case `POST ${PATHS.pair}`:
-        return sessions.pair(from, await json());
+        return sessions.pair(from, parseJson(body));
       case `POST ${PATHS.session}`:
-        return sessions.start(from, await json());
+        return sessions.start(from, parseJson(body));
       case `POST ${PATHS.sessionConfirm}`:
-        return sessions.confirm(from, await json());
+        return sessions.confirm(from, parseJson(body));
       default:
         return path === HUB_PATH || path.startsWith(`${HUB_PATH}/`)
-          ? routeHub(request, path)
+          ? routeHub(request, path, body)
           : { status: 404 };
     }
   }
@@ -186,11 +195,16 @@ export async function startHub(options: HubOptions = {}) {
       response.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
       return finish({ status: 204 });
     }
-    const reply = await route(request, pathname, from).catch((error: unknown) => {
-      if (error instanceof BodyTooLarge) return { status: 413 };
+    const body = await readBody(request).catch((error: unknown) => {
+      if (error instanceof BodyTooLarge) return undefined;
       throw error;
     });
-    return finish(reply);
+    if (body === undefined) return finish({ status: 413 });
+    const reply = route(request, pathname, from, body);
+    const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    const method = request.method ?? "";
+    tap({ kind: "request", method, path: pathname, origin: from, token, body, reply });
+    return finish(await reply);
   }
 
   const server = createServer((request, response) => {
@@ -264,6 +278,15 @@ export async function startHub(options: HubOptions = {}) {
       return () => void listeners.delete(listener);
     },
 
+    /**
+     * Calls the listener with each message on the wire, until the returned function is called.
+     * The messages hold contents, so a listener must not log them.
+     */
+    tap(listener: (message: WireMessage) => void) {
+      taps.add(listener);
+      return () => void taps.delete(listener);
+    },
+
     /** Failures to inject, for testing how a subscriber recovers. */
     fail: {
       /** Cuts every socket now, as a lost connection would. */
@@ -282,6 +305,8 @@ export async function startHub(options: HubOptions = {}) {
       forgetPairing: (pairingId?: string) => sessions.forget(pairingId),
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
+      /** Sends every subscriber a frame of the caller's making, to test what it tolerates. */
+      sendFrame: (frame: unknown) => subscribers.sendFrame(frame),
       /** Roy restarts: subscriptions end, and the next session has a new, empty topic. */
       restart: () => {
         subscribers.end("The Roy session ended.");

@@ -9,7 +9,7 @@ import type {
 } from "../protocol/messages.ts";
 import { isSuccess, knownEvent, parseFrame } from "../protocol/parse.ts";
 import type { LogEntry } from "../protocol/log.ts";
-import type { HubEvent, SubscriberInfo } from "./types.ts";
+import type { HubEvent, SubscriberInfo, WireMessage } from "./types.ts";
 
 /** What a subscribe request asked for. `events` is kept as sent, to echo it. */
 type Subscription = { info: SubscriberInfo; events: string };
@@ -26,15 +26,23 @@ type Options = {
   topicId: () => string;
   log: (entry: LogEntry) => void;
   emit: (event: HubEvent) => void;
+  tap: (message: WireMessage) => void;
   /** Roy shares the hub's process and sees each answer directly. */
   onAnswer: (answer: AnswerFrame) => void;
 };
 
 /** The subscriptions of a topic: their sockets, deliveries and answers. */
-export function createSubscribers({ answerTimeoutMs, topicId, log, emit, onAnswer }: Options) {
+export function createSubscribers(options: Options) {
+  const { answerTimeoutMs, topicId, log, emit, tap, onAnswer } = options;
   const endpoints = new Map<string, Subscription>();
   const subscribers = new Set<Subscriber>();
   let dropOnNextEvent = false;
+
+  function write({ socket }: Pick<Subscriber, "socket">, frame: unknown, sent?: () => void) {
+    const data = JSON.stringify(frame);
+    tap({ kind: "frame", from: "hub", data });
+    socket.send(data, sent);
+  }
 
   function send(receivers: Iterable<Subscriber>, envelope: EventEnvelope) {
     const { id } = envelope;
@@ -51,7 +59,7 @@ export function createSubscribers({ answerTimeoutMs, topicId, log, emit, onAnswe
       }, answerTimeoutMs);
       subscriber.unanswered.set(id, { name, timer });
       log({ what: "sent", name, id });
-      subscriber.socket.send(JSON.stringify(envelope), () => {
+      write(subscriber, envelope, () => {
         if (drop) subscriber.socket.terminate();
       });
     }
@@ -134,12 +142,13 @@ export function createSubscribers({ answerTimeoutMs, topicId, log, emit, onAnswe
         "hub.events": subscription.events,
         "hub.lease_seconds": 86_400,
       };
-      socket.send(JSON.stringify(confirmation));
+      write(subscriber, confirmation);
       log({ what: "connect" });
       emit({ type: "connect", subscriber: subscriber.info });
       if (open) send([subscriber], open);
 
       socket.on("message", (data: Buffer) => {
+        tap({ kind: "frame", from: "subscriber", data: data.toString() });
         const frame = parseFrame(data.toString());
         if (frame?.kind === "answer") answered(subscriber, frame.frame);
       });
@@ -164,9 +173,14 @@ export function createSubscribers({ answerTimeoutMs, topicId, log, emit, onAnswe
           "hub.reason": reason,
         };
         detach(subscriber);
-        subscriber.socket.send(JSON.stringify(denial));
+        write(subscriber, denial);
         subscriber.socket.close();
       }
+    },
+
+    /** Sends every subscriber a frame of the caller's making, such as one of no known kind. */
+    sendFrame(frame: unknown) {
+      for (const subscriber of subscribers) write(subscriber, frame);
     },
 
     /** Cuts every socket without a word, as a lost connection would. */
