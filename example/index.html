@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Example Worklist</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="page.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Example Worklist</h1>
+      <p>A subscriber page for trying the link to Roy. Every case is synthetic.</p>
+      <p>
+        <span id="roy-status">Roy: not connected</span>
+        <button id="connect" hidden>Connect to Roy</button>
+        <button id="forget">Forget pairing</button>
+      </p>
+      <p id="warning" hidden></p>
+    </header>
+
+    <main>
+      <section>
+        <h2>Worklist</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Case</th>
+              <th>Report</th>
+              <th>Patient</th>
+              <th>Accessions</th>
+              <th>Stored status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="worklist"></tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Open report</h2>
+        <p id="open-report">No case is open.</p>
+        <pre id="draft" hidden></pre>
+        <p id="saved" hidden></p>
+      </section>
+
+      <section>
+        <h2>Fake backend</h2>
+        <p>Choose how the backend takes what Roy sends, to see how each outcome reaches Roy.</p>
+        <p>
+          <label
+            >Saving a draft
+            <select name="save">
+              <option value="succeed">succeeds</option>
+              <option value="fail">fails</option>
+              <option value="refuse">is refused</option>
+              <option value="ask">waits for you to decide</option>
+            </select></label
+          >
+          <label
+            >A sign or another status change
+            <select name="sign">
+              <option value="succeed">succeeds</option>
+              <option value="fail">fails</option>
+              <option value="refuse">is refused</option>
+              <option value="ask">waits for you to decide</option>
+            </select></label
+          >
+        </p>
+        <p>
+          <label
+            >The reason given when it fails or is refused
+            <input name="reason" value="The synthetic store is down."
+          /></label>
+        </p>
+        <p id="waiting" hidden>
+          Roy waits for an answer.
+          <button value="succeed">Succeed</button>
+          <button value="fail">Fail</button>
+          <button value="refuse">Refuse</button>
+        </p>
+        <h3>Status changes</h3>
+        <ol id="changes"></ol>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,61 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 56rem;
+  padding: 1rem;
+}
+
+h1,
+h2,
+h3 {
+  margin-bottom: 0.25rem;
+}
+
+section {
+  border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  margin-top: 1.5rem;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  padding: 0.25rem 0.75rem 0.25rem 0;
+  text-align: left;
+}
+
+tr.open {
+  font-weight: bold;
+}
+
+pre {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  min-height: 3rem;
+  padding: 0.75rem;
+  white-space: pre-wrap;
+}
+
+input {
+  width: 18rem;
+}
+
+label {
+  margin-right: 1rem;
+}
+
+#roy-status {
+  font-weight: bold;
+  margin-right: 0.75rem;
+}
+
+#warning {
+  color: light-dark(#a40000, #ff8a80);
+}

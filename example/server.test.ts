@@ -11,14 +11,18 @@ afterAll(() => server.close());
 
 const get = (path: string) => fetch(server.origin + path, { redirect: "manual" });
 
-test("the root leads to the page, and the fixtures are served", async () => {
+test("the page is served, and the root leads to it", async () => {
   const root = await get("/");
   expect(root.status).toBe(302);
   expect(root.headers.get("location")).toBe("/example/");
+  const page = await get("/example/");
+  expect(page.headers.get("content-type")).toContain("text/html");
+  expect(await page.text()).toContain('<script type="module" src="page.ts">');
+  expect((await get("/example/style.css")).headers.get("content-type")).toContain("text/css");
   expect(await (await get("/scenarios/fixtures.json")).json()).toHaveProperty("cases");
 });
 
-test.each(["/src/client/index.ts", "/src/client/link.ts"])(
+test.each(["/example/page.ts", "/src/client/index.ts", "/src/client/link.ts"])(
   "%s is served as JavaScript, with its imports as they were",
   async (path) => {
     const response = await get(path);
