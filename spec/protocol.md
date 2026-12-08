@@ -742,6 +742,7 @@ Roy may only retry the identical event.
 
 A status change fails for certain in two ways: a subscriber answers the status event with an error status, or a `syncerror` names it.
 Either says that the change was not performed.
+The same holds when the status event, on its first publication, reached no subscriber that has the report open: every subscriber answered 202, or none was connected.
 An unresolved status change is resolved by one of these, or by what confirms it: a 200, however late, or a close that names the status event.
 
 Nothing else resolves it.
