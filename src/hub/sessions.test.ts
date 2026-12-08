@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { base64UrlToBytes } from "../protocol/base64.ts";
 import { PATHS } from "../protocol/constants.ts";
 import type { SessionResponse } from "../protocol/messages.ts";
@@ -14,7 +14,10 @@ async function start(options: HubOptions = {}) {
   return hub;
 }
 
-afterEach(() => hub.close());
+afterEach(() => {
+  vi.useRealTimers();
+  return hub.close();
+});
 
 const client = { name: "Example Worklist", version: "1.0.0" };
 const user = { name: "Kim Example", email: "kim@example.org" };
@@ -147,9 +150,10 @@ test("a client nonce must be 32 bytes as base64url", async () => {
 });
 
 test("a hub nonce that is not confirmed in time stops working", async () => {
-  await start({ pendingLifetimeMs: 20 });
+  await start();
   const confirm = await begin(await pair(hub));
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.advanceTimersByTime(60_000);
   expect(await confirmStatus(confirm)).toBe(401);
 });
 

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { EVENTS, PATHS } from "../protocol/constants.ts";
 import type { SubscribeResponse } from "../protocol/messages.ts";
 import { MAX_BODY_BYTES } from "./http.ts";
@@ -13,7 +13,10 @@ async function start(options: HubOptions = {}) {
   return hub;
 }
 
-afterEach(() => hub.close());
+afterEach(() => {
+  vi.useRealTimers();
+  return hub.close();
+});
 
 const ALL_EVENTS = Object.values(EVENTS).join(",");
 
@@ -103,11 +106,12 @@ test("a token and a socket address work only from the origin that obtained them"
 });
 
 test("a socket address that is not used in time stops working", async () => {
-  await start({ pendingLifetimeMs: 20 });
+  await start();
   const { access_token: token } = await startSession(hub, await pair(hub));
   const response = await request(hub, hub.url, { token, form: subscribeForm() });
   const { "hub.channel.endpoint": endpoint } = await answer<SubscribeResponse>(response);
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.advanceTimersByTime(60_000);
   await expect(openSocket(endpoint).opened).rejects.toThrow("404");
 });
 

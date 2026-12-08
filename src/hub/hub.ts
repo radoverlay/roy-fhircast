@@ -39,8 +39,7 @@ export type HubOptions = {
   answerTimeoutMs?: number;
   /** Defaults to one hour. */
   tokenLifetimeSeconds?: number;
-  /** How long a hub nonce and an unused socket address last. Defaults to 60 seconds. */
-  pendingLifetimeMs?: number;
+
   /** Receives event names, ids and statuses, never message contents. */
   log?: (entry: LogEntry) => void;
 };
@@ -50,6 +49,8 @@ export type Hub = Awaited<ReturnType<typeof startHub>>;
 const DEFAULT_PORT = 44769;
 const HUB_PATH = "/hub";
 const SOCKET_PATH = `${HUB_PATH}/ws/`;
+/** How long a hub nonce and an unused socket address last. */
+const PENDING_LIFETIME_MS = 60_000;
 
 const CONFIGURATION: Configuration = {
   eventsSupported: Object.values(EVENTS),
@@ -72,7 +73,6 @@ export async function startHub(options: HubOptions = {}) {
     answerTimeoutMs = ANSWER_TIMEOUT_MS,
     user = { name: "Robin Example", email: "robin@example.org" },
     app = { name: "Roy stand-in hub", version: "0.0.0" },
-    pendingLifetimeMs = 60_000,
     log = () => {},
   } = options;
   let port = options.port ?? DEFAULT_PORT;
@@ -94,13 +94,13 @@ export async function startHub(options: HubOptions = {}) {
     policy: options.pairing ?? "approve",
     pairingTimeoutMs: options.pairingTimeoutMs ?? 60_000,
     tokenLifetimeSeconds: options.tokenLifetimeSeconds ?? 3600,
-    pendingLifetimeMs,
+    pendingLifetimeMs: PENDING_LIFETIME_MS,
     describe: () => ({ "hub.url": origin() + HUB_PATH, "hub.topic": topic.id, user, app }),
   });
 
   const subscribers = createSubscribers({
     answerTimeoutMs,
-    pendingLifetimeMs,
+    pendingLifetimeMs: PENDING_LIFETIME_MS,
     topicId: () => topic.id,
     log,
     emit,
