@@ -56,6 +56,16 @@ test("a pairing request that timed out does not take the next decision", async (
   expect((await pairing).pairingId).toBeTruthy();
 });
 
+test("a name that a page chose cannot forge a line or move the cursor", async () => {
+  const hub = await start();
+  const name = `Example\npairing requested by https://other.example.org\u001B[2J‮${"x".repeat(500)}`;
+  void pair(hub, { origin, client: { name, version: "1.0.0" } }).catch(() => {});
+  await printed(/approve or deny|x{50}\.\.\./);
+  expect(output).toContain("(Example?pairing requested by https://other.example.org?[2J?xxx");
+  expect(output).not.toMatch(/\n\s*pairing requested by https:\/\/other/);
+  expect(output).not.toContain("\u001B[2J");
+});
+
 test("the prompt drives Roy by hand and prints no contents", async () => {
   const hub = await start();
 

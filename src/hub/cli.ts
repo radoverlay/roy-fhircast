@@ -9,6 +9,7 @@ import { scenariosFor } from "../scenarios/load.ts";
 import { replay } from "../scenarios/replay.ts";
 import { pairingDesk } from "../scenarios/roy.ts";
 import { startHub } from "./hub.ts";
+import { printable } from "./printable.ts";
 import type { PairingRequest } from "./sessions.ts";
 import type { Outcome } from "./types.ts";
 
@@ -37,7 +38,7 @@ function print(line: string) {
     clearLine(process.stdout, 0);
     cursorTo(process.stdout, 0);
   }
-  console.log(line);
+  console.log(printable(line));
   prompt();
 }
 

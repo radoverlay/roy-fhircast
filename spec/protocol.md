@@ -76,7 +76,7 @@ This section is a draft and has not had an independent security review.
 Once per browser and origin.
 
 1. The subscriber sends `POST /pair` with `{ client: { name, version }, protocolVersions: [0] }`.
-2. Roy shows a prompt naming the website. The request stays open until the user decides.
+2. Roy shows a prompt naming the website by its origin, which the page cannot choose. The request stays open until the user decides.
 3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding. If denied it answers 403, and with no decision in time, 408. It answers 400 to a request it cannot read, or one whose `protocolVersions` holds no version it supports.
 4. The client imports the decoded bytes as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
 
@@ -145,6 +145,9 @@ The hub compares proofs in constant time.
 Each side sends `user` with what a person would recognize, a name and an email address at least, and no internal identifiers.
 Each side shows the other's.
 A mismatch does not block anything in this version.
+
+`client`, `user` and every other string a page sends are chosen by the page.
+Roy shows them as plain text, with control characters removed and long values cut, so that a name cannot pass for a line of Roy's own.
 
 ## FHIRcast subset
 
