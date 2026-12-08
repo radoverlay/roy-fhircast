@@ -25,6 +25,7 @@ function asked(intent: Intent) {
  * developer's page: it performs Roy's steps, watches the wire, and prints where the subscriber
  * diverged, in plain words and without message contents.
  * The hub's pairing policy must be the desk's while a replay runs.
+ * Gives whether the subscriber followed the scenario.
  */
 export async function replay(
   hub: Hub,
@@ -32,9 +33,12 @@ export async function replay(
   name: string,
   print: (line: string) => void,
   waits: Waits,
-) {
+): Promise<boolean> {
   const scenario = scenariosFor("page").find((candidate) => candidate.name === name);
-  if (!scenario) return print(`there is no scenario ${name} for a page, try scenarios`);
+  if (!scenario) {
+    print(`there is no scenario ${name} for a page, try scenarios`);
+    return false;
+  }
   // Every replay starts from a hub that knows no pairing and holds no report.
   hub.fail.forgetPairing();
   hub.fail.restart();
@@ -49,11 +53,12 @@ export async function replay(
       page: (intent) => print(`${name}: the page should now ${asked(intent)}`),
       lenientGiven: true,
     });
-    return print(
+    print(
       divergence
         ? `scenario ${name}: the page diverged at ${divergence}`
         : `scenario ${name}: the page followed it`,
     );
+    return divergence === undefined;
   } finally {
     wire.stop();
     roy.reset();
