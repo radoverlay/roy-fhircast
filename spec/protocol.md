@@ -53,6 +53,7 @@ On every request the hub checks that the `Host` header is `127.0.0.1:44769`, whi
 RadOverlay manages that list.
 It answers 403 to a request that fails either check or has no `Origin`, and this covers the WebSocket upgrade too.
 The hub answers CORS preflights with the exact origin, the allowed methods, and the headers `authorization, content-type`.
+It answers 413 to a request whose body is over 1 MiB.
 
 These checks defend against other websites.
 They do not defend against another program on the same machine, which can send any `Origin` it likes.
