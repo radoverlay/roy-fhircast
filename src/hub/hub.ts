@@ -241,6 +241,7 @@ export async function startHub(options: HubOptions = {}) {
       socket.end(`HTTP/1.1 ${from ? "404 Not Found" : "403 Forbidden"}\r\n\r\n`);
       return;
     }
+    tap({ kind: "socket", url: `ws://127.0.0.1:${port}${pathname}` });
     sockets.handleUpgrade(request, socket, head, (webSocket) =>
       subscribers.attach(webSocket, subscription, topic.report?.open),
     );

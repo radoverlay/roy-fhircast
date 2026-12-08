@@ -39,16 +39,17 @@ export function watchSubscriber(
     hub: createQueue<{ data: unknown }>(),
     subscriber: createQueue<{ data: unknown }>(),
   };
-  const sockets = { connect: createQueue<true>(), disconnect: createQueue<true>() };
+  const sockets = { opened: createQueue<string>(), closed: createQueue<true>() };
   let answering: Request | undefined;
 
   const stops = [
     hub.tap((message) => {
       if (message.kind === "request") requests.push(message);
+      else if (message.kind === "socket") sockets.opened.push(message.url);
       else frames[message.from].push({ data: parseData(message.data) });
     }),
     hub.observe(({ type }) => {
-      if (type === "connect" || type === "disconnect") sockets[type].push(true);
+      if (type === "disconnect") sockets.closed.push(true);
     }),
   ];
 
@@ -81,14 +82,16 @@ export function watchSubscriber(
       if (problems.length) throw new Divergence(`the hub's answer differs: ${problems.join("; ")}`);
     },
 
-    async socketOpens() {
-      if (!(await sockets.connect.take(waits.patienceMs))) {
-        throw new Divergence("the subscriber did not open the socket");
+    async socketOpens(url, lenient) {
+      const opened = await sockets.opened.take(waits.patienceMs);
+      if (opened === undefined) throw new Divergence("the subscriber did not open the socket");
+      if (!lenient && match(url, opened, bindings).length) {
+        throw new Divergence("the subscriber opened the socket at another address");
       }
     },
 
     async socketCloses() {
-      if (!(await sockets.disconnect.take(waits.timeoutMs))) {
+      if (!(await sockets.closed.take(waits.timeoutMs))) {
         throw new Divergence("the socket did not close");
       }
     },

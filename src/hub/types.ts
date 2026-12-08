@@ -66,4 +66,6 @@ export type WireMessage =
       body: string;
       reply: Promise<Reply>;
     }
+  /** A subscriber opened a socket at this address, which the hub accepted. */
+  | { kind: "socket"; url: string }
   | { kind: "frame"; from: "hub" | "subscriber"; data: string };
