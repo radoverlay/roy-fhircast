@@ -1,0 +1,106 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "Roy signs an addendum",
+  "given": ["04-draft-saved"],
+  "steps": [
+    { "actor": "roy", "action": "addendum", "text": { "$fixture": "texts.addendum" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "statusId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "statusVersion" },
+          "context.priorVersionId": { "$var": "version" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "amended",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.addendum" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "succeed" },
+      "frame": { "id": { "$var": "statusId" }, "status": 200 }
+    },
+    { "actor": "roy", "sees": "confirmed", "event": { "$var": "statusId" } },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "json": {
+          "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+          "id": { "$new": "closeId" },
+          "event": {
+            "hub.topic": { "$var": "topic" },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "amended",
+                  "presentedForm": { "$absent": true }
+                }
+              },
+              { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
+              { "key": "study", "resource": { "$fixture": "cases.one-study.studies.0" } }
+            ]
+          }
+        }
+      }
+    },
+    { "actor": "hub", "response": { "status": 202 } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$var": "closeId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-close",
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "amended",
+                "presentedForm": { "$absent": true }
+              }
+            },
+            { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
+            { "key": "study", "resource": { "$fixture": "cases.one-study.studies.0" } }
+          ]
+        }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": { "$var": "closeId" }, "status": 200 } }
+  ]
+}
