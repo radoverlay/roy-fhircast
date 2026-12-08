@@ -10,6 +10,7 @@ The client is the TypeScript under `src/client`, and `src/client/index.ts` is it
 It has no dependencies, and uses only what a browser provides: `fetch`, `WebSocket`, Web Crypto and IndexedDB.
 It is not published as a package yet.
 Its syntax is erasable, so a bundler can import it as it is, and any tool that strips types can serve it to a browser.
+The [example's server](../example/server.ts) does the latter with Node alone.
 The page must be a secure context, which a public HTTPS page and a local `http://localhost` page both are.
 
 ```ts
@@ -35,6 +36,7 @@ connectButton.addEventListener("click", () => void link.connect());
 The first connection needs a click, for two reasons.
 The browser may ask the user for permission to reach Roy, and Roy asks the user to approve the website, which is the pairing.
 With `interactive: false` the client connects on page load only when neither prompt would appear, and otherwise stops and waits.
+A page served from `http://localhost` or `http://127.0.0.1` is never held back for the browser's permission, as [browser access to loopback](browser.md) explains.
 `link.connect()` from a click then goes ahead, and so does `connect` without `interactive: false`.
 
 `connect` resolves once the first attempt has ended, however it ended, and does not reject for anything a user can cause.
@@ -187,6 +189,7 @@ const link = await connect({ app, user, log: (entry) => console.debug("roy", ent
 
 The [stand-in hub](../README.md#stand-in-hub) plays Roy's side.
 Start it with `pnpm run hub`, connect a page served from `http://localhost`, and drive Roy from its prompt.
+The [example page](../example/README.md) is such a page, and a complete subscriber in one file.
 
 The stand-in can also check the page against a [scenario](../scenarios/README.md#replaying-a-scenario-against-a-page).
 `pnpm run hub --scenario 04-draft-saved` plays Roy's side of that scenario, says what the page should do at each step, and reports where the page diverged.
