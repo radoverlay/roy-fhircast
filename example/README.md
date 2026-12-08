@@ -66,3 +66,7 @@ pnpm run hub --scenario 06-sign-retried
 
 The scenarios about pairing, `01` and `02-session-wrong-hub-proof`, start from a page that holds no pairing.
 For those, click "Forget pairing" before starting the replay, and do not reload afterwards.
+
+This page does not follow `07-reload`.
+That scenario describes a page that waits for the client to find its report after a reload, while this page opens the case in its address again on every load.
+The replay reports that open as the divergence, and exits with 1.
