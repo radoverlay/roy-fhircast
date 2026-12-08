@@ -1,0 +1,214 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "After a newer draft a failed sign cannot be retried, and Roy signs under a new id",
+  "given": ["06-sign-fails"],
+  "steps": [
+    {
+      "actor": "roy",
+      "action": "retry",
+      "refused": true
+    },
+    {
+      "actor": "roy",
+      "action": "sign"
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$new": "secondStatusId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": {
+            "$new": "secondStatusVersion"
+          },
+          "context.priorVersionId": {
+            "$var": "secondVersion"
+          },
+          "context": [
+            {
+              "$fixture": "cases.one-study.update.report"
+            },
+            {
+              "$fixture": "cases.one-study.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.one-study.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "final",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-2"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": {
+        "do": "succeed"
+      },
+      "frame": {
+        "id": {
+          "$var": "secondStatusId"
+        },
+        "status": 200
+      }
+    },
+    {
+      "actor": "roy",
+      "sees": "confirmed",
+      "event": {
+        "$var": "secondStatusId"
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "closeId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "final",
+                  "presentedForm": {
+                    "$absent": true
+                  },
+                  "extension": [
+                    {
+                      "url": "https://radoverlay.com/fhir/StructureDefinition/status-event",
+                      "valueString": {
+                        "$var": "secondStatusId"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "key": "patient",
+                "resource": {
+                  "$fixture": "cases.one-study.patient"
+                }
+              },
+              {
+                "key": "study",
+                "resource": {
+                  "$fixture": "cases.one-study.studies.0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 202
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "closeId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-close",
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "final",
+                "presentedForm": {
+                  "$absent": true
+                },
+                "extension": [
+                  {
+                    "url": "https://radoverlay.com/fhir/StructureDefinition/status-event",
+                    "valueString": {
+                      "$var": "secondStatusId"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "key": "patient",
+              "resource": {
+                "$fixture": "cases.one-study.patient"
+              }
+            },
+            {
+              "key": "study",
+              "resource": {
+                "$fixture": "cases.one-study.studies.0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "closeId"
+        },
+        "status": 200
+      }
+    }
+  ]
+}

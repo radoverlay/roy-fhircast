@@ -1,0 +1,185 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber publishes a syncerror that names the sign, and Roy takes the sign as failed",
+  "consumers": ["hub"],
+  "given": ["04-draft-saved"],
+  "steps": [
+    {
+      "actor": "roy",
+      "action": "sign"
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$new": "statusId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": {
+            "$new": "statusVersion"
+          },
+          "context.priorVersionId": {
+            "$var": "version"
+          },
+          "context": [
+            {
+              "$fixture": "cases.one-study.update.report"
+            },
+            {
+              "$fixture": "cases.one-study.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.one-study.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "final",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "errorId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "syncerror",
+            "context": [
+              {
+                "key": "operationoutcome",
+                "resource": {
+                  "resourceType": "OperationOutcome",
+                  "issue": [
+                    {
+                      "severity": "warning",
+                      "code": "processing",
+                      "diagnostics": "The synthetic signature was refused.",
+                      "details": {
+                        "coding": [
+                          {
+                            "system": "https://fhircast.hl7.org/events/syncerror/eventid",
+                            "code": {
+                              "$var": "statusId"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 202
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "errorId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "syncerror",
+          "context": [
+            {
+              "key": "operationoutcome",
+              "resource": {
+                "resourceType": "OperationOutcome",
+                "issue": [
+                  {
+                    "severity": "warning",
+                    "code": "processing",
+                    "diagnostics": "The synthetic signature was refused.",
+                    "details": {
+                      "coding": [
+                        {
+                          "system": "https://fhircast.hl7.org/events/syncerror/eventid",
+                          "code": {
+                            "$var": "statusId"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "errorId"
+        },
+        "status": 200
+      }
+    },
+    {
+      "actor": "roy",
+      "sees": "failed",
+      "event": {
+        "$var": "statusId"
+      },
+      "reason": "The synthetic signature was refused."
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The page closes the report while a sign is unanswered, and the close does not confirm the sign",
+  "given": ["04-draft-saved"],
+  "steps": [
+    {
+      "actor": "roy",
+      "action": "sign"
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$new": "statusId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": {
+            "$new": "statusVersion"
+          },
+          "context.priorVersionId": {
+            "$var": "version"
+          },
+          "context": [
+            {
+              "$fixture": "cases.one-study.update.report"
+            },
+            {
+              "$fixture": "cases.one-study.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.one-study.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "final",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": {
+        "do": "stall"
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": {
+        "do": "close"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "json": {
+          "timestamp": {
+            "$like": "2026-01-15T14:00:00.000Z"
+          },
+          "id": {
+            "$new": "closeId"
+          },
+          "event": {
+            "hub.topic": {
+              "$var": "topic"
+            },
+            "hub.event": "DiagnosticReport-close",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.one-study.report",
+                  "status": "partial",
+                  "presentedForm": {
+                    "$absent": true
+                  },
+                  "extension": {
+                    "$absent": true
+                  }
+                }
+              },
+              {
+                "key": "patient",
+                "resource": {
+                  "$fixture": "cases.one-study.patient"
+                }
+              },
+              {
+                "key": "study",
+                "resource": {
+                  "$fixture": "cases.one-study.studies.0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 202
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": {
+          "$var": "closeId"
+        },
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-close",
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.one-study.report",
+                "status": "partial",
+                "presentedForm": {
+                  "$absent": true
+                },
+                "extension": {
+                  "$absent": true
+                }
+              }
+            },
+            {
+              "key": "patient",
+              "resource": {
+                "$fixture": "cases.one-study.patient"
+              }
+            },
+            {
+              "key": "study",
+              "resource": {
+                "$fixture": "cases.one-study.studies.0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": {
+          "$var": "closeId"
+        },
+        "status": 200
+      }
+    },
+    {
+      "actor": "roy",
+      "sees": "unconfirmed",
+      "event": {
+        "$var": "statusId"
+      }
+    }
+  ]
+}

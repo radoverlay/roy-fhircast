@@ -1,0 +1,122 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "An update for a report that the subscriber does not have open is received and not acted on",
+  "consumers": ["client", "page"],
+  "given": ["03-open-one-study"],
+  "steps": [
+    {
+      "actor": "roy",
+      "action": "send-frame",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": "TEST-EVENT-STRAY",
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": "TEST-VERSION-STRAY-2",
+          "context.priorVersionId": "TEST-VERSION-STRAY-1",
+          "context": [
+            {
+              "$fixture": "cases.existing-text.update.report"
+            },
+            {
+              "$fixture": "cases.existing-text.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.existing-text.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.existing-text.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": {
+          "$like": "2026-01-15T14:00:00.000Z"
+        },
+        "id": "TEST-EVENT-STRAY",
+        "event": {
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": "TEST-VERSION-STRAY-2",
+          "context.priorVersionId": "TEST-VERSION-STRAY-1",
+          "context": [
+            {
+              "$fixture": "cases.existing-text.update.report"
+            },
+            {
+              "$fixture": "cases.existing-text.update.patient"
+            },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": {
+                      "$fixture": "cases.existing-text.update.request"
+                    },
+                    "resource": {
+                      "$fixture": "cases.existing-text.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": {
+                            "$base64": {
+                              "$fixture": "texts.draft-1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "frame": {
+        "id": "TEST-EVENT-STRAY",
+        "status": 202
+      }
+    }
+  ]
+}
