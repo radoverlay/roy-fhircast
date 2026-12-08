@@ -1,0 +1,20 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "Nobody decides on the pairing in time",
+  "steps": [
+    {
+      "actor": "subscriber",
+      "intent": { "do": "connect" },
+      "request": {
+        "method": "POST",
+        "path": "/pair",
+        "json": {
+          "client": { "name": { "$like": "Example Worklist" }, "version": { "$like": "1.0.0" } },
+          "protocolVersions": [0]
+        }
+      }
+    },
+    { "actor": "roy", "action": "ignore-pairing" },
+    { "actor": "hub", "response": { "status": 408 } }
+  ]
+}

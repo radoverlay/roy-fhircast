@@ -1,0 +1,50 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber asks for a pairing, and Roy's user approves it",
+  "consumers": ["hub"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "intent": { "do": "connect" },
+      "request": { "method": "GET", "path": "/hub/.well-known/fhircast-configuration" }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "eventsSupported": [
+            "DiagnosticReport-open",
+            "DiagnosticReport-update",
+            "DiagnosticReport-close",
+            "syncerror"
+          ],
+          "websocketSupport": true,
+          "fhircastVersion": "3.0.0",
+          "fhirVersion": "R4",
+          "getCurrentSupport": true,
+          "capabilities": { "supportsGetCurrentContext": true }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/pair",
+        "json": {
+          "client": { "name": { "$like": "Example Worklist" }, "version": { "$like": "1.0.0" } },
+          "protocolVersions": [0]
+        }
+      }
+    },
+    { "actor": "roy", "action": "approve-pairing" },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": { "pairingId": { "$new": "pairingId" }, "secret": { "$new": "secret" } }
+      }
+    }
+  ]
+}

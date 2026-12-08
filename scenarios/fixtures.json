@@ -1,0 +1,268 @@
+{
+  "cases": {
+    "one-study": {
+      "facts": {
+        "report": { "id": "TEST-REPORT-0001" },
+        "patient": {
+          "id": "TEST-MRN-0001",
+          "name": "Test Patient One",
+          "birthDate": "1970-01-01",
+          "sex": "other"
+        },
+        "studies": [
+          {
+            "accession": "TEST-ACC-0001",
+            "modalities": ["CT"],
+            "description": "CT chest (synthetic)"
+          }
+        ]
+      },
+      "report": {
+        "resourceType": "DiagnosticReport",
+        "id": "TEST-REPORT-0001",
+        "code": { "coding": [{ "system": "http://loinc.org", "code": "19005-8" }] },
+        "subject": { "reference": "Patient/patient-1" },
+        "identifier": [{ "value": "TEST-REPORT-0001" }],
+        "imagingStudy": [{ "reference": "ImagingStudy/study-1" }]
+      },
+      "patient": {
+        "resourceType": "Patient",
+        "id": "patient-1",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "MR" }
+              ]
+            },
+            "value": "TEST-MRN-0001"
+          }
+        ],
+        "name": [{ "text": "Test Patient One" }],
+        "birthDate": "1970-01-01",
+        "gender": "other"
+      },
+      "studies": [
+        {
+          "resourceType": "ImagingStudy",
+          "id": "study-1",
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "ACSN" }
+                ]
+              },
+              "value": "TEST-ACC-0001"
+            }
+          ],
+          "status": "available",
+          "subject": { "reference": "Patient/patient-1" },
+          "modality": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "CT" }],
+          "description": "CT chest (synthetic)"
+        }
+      ],
+      "update": {
+        "report": {
+          "key": "report",
+          "reference": { "reference": "DiagnosticReport/TEST-REPORT-0001" }
+        },
+        "patient": { "key": "patient", "reference": { "reference": "Patient/patient-1" } },
+        "request": { "method": "PUT", "url": "DiagnosticReport/TEST-REPORT-0001" },
+        "resource": {
+          "resourceType": "DiagnosticReport",
+          "id": "TEST-REPORT-0001",
+          "code": { "coding": [{ "system": "http://loinc.org", "code": "19005-8" }] },
+          "subject": { "reference": "Patient/patient-1" }
+        }
+      }
+    },
+    "several-studies": {
+      "facts": {
+        "report": { "id": "TEST-REPORT-0002" },
+        "patient": { "id": "TEST-MRN-0002", "name": "Test Patient Two" },
+        "studies": [
+          {
+            "accession": "TEST-ACC-0002",
+            "studyInstanceUid": "2.25.100000000000000000000000000000000001",
+            "modalities": ["MR"],
+            "description": "MR head (synthetic)",
+            "procedure": "Synthetic procedure",
+            "reasonForExam": "Synthetic reason for exam",
+            "orderComments": "Synthetic order comment",
+            "date": "2026-01-15T09:30:00Z"
+          },
+          { "accession": "TEST-ACC-0003", "modalities": ["CT", "PT"] }
+        ],
+        "facts": [{ "label": "Referring physician", "value": "Dr. Example" }]
+      },
+      "report": {
+        "resourceType": "DiagnosticReport",
+        "id": "TEST-REPORT-0002",
+        "code": { "coding": [{ "system": "http://loinc.org", "code": "19005-8" }] },
+        "subject": { "reference": "Patient/patient-1" },
+        "identifier": [{ "value": "TEST-REPORT-0002" }],
+        "imagingStudy": [
+          { "reference": "ImagingStudy/study-1" },
+          { "reference": "ImagingStudy/study-2" }
+        ],
+        "extension": [
+          {
+            "url": "https://radoverlay.com/fhir/StructureDefinition/case-fact",
+            "extension": [
+              { "url": "label", "valueString": "Referring physician" },
+              { "url": "value", "valueString": "Dr. Example" }
+            ]
+          }
+        ]
+      },
+      "patient": {
+        "resourceType": "Patient",
+        "id": "patient-1",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "MR" }
+              ]
+            },
+            "value": "TEST-MRN-0002"
+          }
+        ],
+        "name": [{ "text": "Test Patient Two" }]
+      },
+      "studies": [
+        {
+          "resourceType": "ImagingStudy",
+          "id": "study-1",
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "ACSN" }
+                ]
+              },
+              "value": "TEST-ACC-0002"
+            },
+            {
+              "system": "urn:dicom:uid",
+              "value": "urn:oid:2.25.100000000000000000000000000000000001"
+            }
+          ],
+          "status": "available",
+          "subject": { "reference": "Patient/patient-1" },
+          "started": "2026-01-15T09:30:00Z",
+          "modality": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "MR" }],
+          "description": "MR head (synthetic)",
+          "procedureCode": [{ "text": "Synthetic procedure" }],
+          "reasonCode": [{ "text": "Synthetic reason for exam" }],
+          "note": [{ "text": "Synthetic order comment" }]
+        },
+        {
+          "resourceType": "ImagingStudy",
+          "id": "study-2",
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "ACSN" }
+                ]
+              },
+              "value": "TEST-ACC-0003"
+            }
+          ],
+          "status": "available",
+          "subject": { "reference": "Patient/patient-1" },
+          "modality": [
+            { "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "CT" },
+            { "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "PT" }
+          ]
+        }
+      ],
+      "update": {
+        "report": {
+          "key": "report",
+          "reference": { "reference": "DiagnosticReport/TEST-REPORT-0002" }
+        },
+        "patient": { "key": "patient", "reference": { "reference": "Patient/patient-1" } },
+        "request": { "method": "PUT", "url": "DiagnosticReport/TEST-REPORT-0002" },
+        "resource": {
+          "resourceType": "DiagnosticReport",
+          "id": "TEST-REPORT-0002",
+          "code": { "coding": [{ "system": "http://loinc.org", "code": "19005-8" }] },
+          "subject": { "reference": "Patient/patient-1" }
+        }
+      }
+    },
+    "existing-text": {
+      "facts": {
+        "report": {
+          "id": "TEST-REPORT-0003",
+          "status": "partial",
+          "text": "Synthetic existing draft.\nNot a real report."
+        },
+        "patient": { "id": "TEST-MRN-0003" },
+        "studies": [{ "accession": "TEST-ACC-0004" }]
+      },
+      "report": {
+        "resourceType": "DiagnosticReport",
+        "id": "TEST-REPORT-0003",
+        "code": { "coding": [{ "system": "http://loinc.org", "code": "19005-8" }] },
+        "subject": { "reference": "Patient/patient-1" },
+        "identifier": [{ "value": "TEST-REPORT-0003" }],
+        "imagingStudy": [{ "reference": "ImagingStudy/study-1" }]
+      },
+      "patient": {
+        "resourceType": "Patient",
+        "id": "patient-1",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "MR" }
+              ]
+            },
+            "value": "TEST-MRN-0003"
+          }
+        ]
+      },
+      "studies": [
+        {
+          "resourceType": "ImagingStudy",
+          "id": "study-1",
+          "identifier": [
+            {
+              "type": {
+                "coding": [
+                  { "system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "ACSN" }
+                ]
+              },
+              "value": "TEST-ACC-0004"
+            }
+          ],
+          "status": "available",
+          "subject": { "reference": "Patient/patient-1" }
+        }
+      ],
+      "update": {
+        "report": {
+          "key": "report",
+          "reference": { "reference": "DiagnosticReport/TEST-REPORT-0003" }
+        },
+        "patient": { "key": "patient", "reference": { "reference": "Patient/patient-1" } },
+        "request": { "method": "PUT", "url": "DiagnosticReport/TEST-REPORT-0003" },
+        "resource": {
+          "resourceType": "DiagnosticReport",
+          "id": "TEST-REPORT-0003",
+          "code": { "coding": [{ "system": "http://loinc.org", "code": "19005-8" }] },
+          "subject": { "reference": "Patient/patient-1" }
+        }
+      }
+    }
+  },
+  "texts": {
+    "draft-1": "Synthetic draft one.\nA made-up nodule, größer als 5 mm.",
+    "draft-2": "Synthetic draft two.\nStill nothing real.",
+    "addendum": "Synthetic addendum.\nNothing real was added."
+  }
+}
