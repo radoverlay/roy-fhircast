@@ -6,7 +6,6 @@ import {
   openContext,
   parseSyncError,
   syncErrorContext,
-  updateContext,
 } from "../fhir/events.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { type Hub, type HubOptions, startHub } from "./hub.ts";
@@ -163,9 +162,7 @@ test("a failed update tells Roy alone, with no syncerror", async () => {
   other.answer(open.id);
   failing.answer((await failing.event()).id);
 
-  const context = updateContext({ reportId: "report-1", patientId: "patient-1", action: "draft" });
-  const versions = { versionId: open.event["context.versionId"] };
-  await publish(hub, failing.session, buildEvent(hub.topic, EVENTS.update, context, versions));
+  void hub.sendText("Befund");
   failing.answer((await failing.event()).id, 500);
   await other.event();
   expect(await observed.next("unanswered")).toMatchObject({ eventName: EVENTS.update });

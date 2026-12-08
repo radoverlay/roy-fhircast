@@ -53,6 +53,15 @@ async function accepted(subscriber: TestSubscriber, event: EventEnvelope) {
   return broadcast;
 }
 
+/** Roy publishes a draft, and the subscriber takes its broadcast and answers it. */
+async function drafted(subscriber: TestSubscriber, text = "Befund") {
+  const outcome = hub.sendText(text);
+  const broadcast = await subscriber.event();
+  subscriber.answer(broadcast.id);
+  await outcome;
+  return broadcast;
+}
+
 test("an open is broadcast to every subscriber, the sender included, with a version", async () => {
   await start();
   const sender = await connect(hub);
@@ -98,32 +107,40 @@ test("an event that lacks a context key answers 400 and is not broadcast", async
   expect(subscriber.frames).toEqual([]);
 });
 
-test("a close or an update for another report answers 409 and is not broadcast", async () => {
+test("a close for another report answers 409 and is not broadcast", async () => {
   await start();
   const subscriber = await connect(hub);
   expect((await publish(hub, subscriber.session, closeEvent())).status).toBe(409);
-  const open = await accepted(subscriber, openEvent());
-  const version = open.event["context.versionId"];
+  await accepted(subscriber, openEvent());
   expect((await publish(hub, subscriber.session, closeEvent("report-2"))).status).toBe(409);
-  const update = updateEvent(version, "Befund", "report-2");
-  expect((await publish(hub, subscriber.session, update)).status).toBe(409);
   await accepted(subscriber, closeEvent());
   expect(subscriber.frames).toEqual([]);
 });
 
-test("an update is broadcast with a new version, and a stale one answers 409", async () => {
+test("an update from a subscriber answers 403, whatever it holds", async () => {
   await start();
   const subscriber = await connect(hub);
   const open = await accepted(subscriber, openEvent());
   const opened = open.event["context.versionId"];
-  const update = await accepted(subscriber, updateEvent(opened));
+  const status = async (event: EventEnvelope) =>
+    (await publish(hub, subscriber.session, event)).status;
+  expect(await status(updateEvent(opened))).toBe(403);
+  expect(await status(updateEvent(undefined))).toBe(403);
+  expect(await status(updateEvent(opened, "Befund", "report-2"))).toBe(403);
+  expect(hub.report).toMatchObject({ status: "registered", versionId: opened });
+  expect(subscriber.frames).toEqual([]);
+});
+
+test("each update from Roy is broadcast with a new version and the one before it", async () => {
+  await start();
+  const subscriber = await connect(hub);
+  const open = await accepted(subscriber, openEvent());
+  const opened = open.event["context.versionId"];
+  const update = await drafted(subscriber);
   expect(update.event["context.priorVersionId"]).toBe(opened);
   expect(update.event["context.versionId"]).not.toBe(opened);
   expect(hub.report).toMatchObject({ status: "partial", text: "Befund" });
-
-  expect((await publish(hub, subscriber.session, updateEvent(opened))).status).toBe(409);
-  expect((await publish(hub, subscriber.session, updateEvent(undefined))).status).toBe(409);
-  const next = await accepted(subscriber, updateEvent(update.event["context.versionId"]));
+  const next = await drafted(subscriber, "Befund 2");
   expect(next.event["context.priorVersionId"]).toBe(update.event["context.versionId"]);
   expect(subscriber.frames).toEqual([]);
 });
@@ -144,7 +161,7 @@ test("get current context follows the open, the updates and the close", async ()
     resource: { resourceType: "Bundle", type: "collection" },
   });
 
-  const update = await accepted(subscriber, updateEvent(opened["context.versionId"]));
+  const update = await drafted(subscriber);
   const updated = await currentContext(hub, session);
   expect(updated["context.versionId"]).toBe(update.event["context.versionId"]);
   expect(updated.context.at(-1)?.resource).toMatchObject({
@@ -168,7 +185,7 @@ test("a new subscription is sent the current open event", async () => {
   await start();
   const first = await connect(hub);
   const open = await accepted(first, openEvent());
-  await accepted(first, updateEvent(open.event["context.versionId"]));
+  await drafted(first);
   const second = await subscribe(hub, first.session);
   expect(await second.event()).toEqual(open);
   await accepted(first, closeEvent());

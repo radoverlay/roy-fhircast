@@ -2,8 +2,8 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
 import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
-import type { App, Configuration, User } from "../protocol/messages.ts";
-import { parseFrame } from "../protocol/parse.ts";
+import type { App, Configuration, EventEnvelope, User } from "../protocol/messages.ts";
+import { knownEvent, parseFrame } from "../protocol/parse.ts";
 import {
   BodyTooLarge,
   MAX_BODY_BYTES,
@@ -131,7 +131,12 @@ export async function startHub(options: HubOptions = {}) {
       return { status: 400 };
     }
     const event = frame.frame;
-    const { status, broadcast } = topic.accept(event);
+    // In this version only Roy publishes updates, so a subscriber cannot change the report
+    // that another subscriber is asked to store or sign.
+    const refused = knownEvent(event.event["hub.event"]) === EVENTS.update;
+    const { status, broadcast }: { status: number; broadcast?: EventEnvelope } = refused
+      ? { status: 403 }
+      : topic.accept(event);
     log({ what: "published", name: event.event["hub.event"], id: event.id, status });
     return {
       status,

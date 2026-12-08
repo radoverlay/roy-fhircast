@@ -191,7 +191,7 @@ Roy shows them as plain text, with control characters removed and long values cu
 | `DiagnosticReport-update` | Roy publishes report text and status.          |
 | `DiagnosticReport-close`  | The case left the screen, or a sign completed. |
 | `syncerror`               | A participant refused or failed.               |
-| Content versions          | Stop a stale write.                            |
+| Content versions          | Order the updates, and show a missed one.      |
 | Get current context       | Recovery after a reconnect or a version gap.   |
 
 ### Endpoints
@@ -305,8 +305,9 @@ The publisher makes the `id`, which must be unique, and the hub broadcasts the e
 The hub answers 202 when it accepts the event, then broadcasts it to all subscribers, including the sender.
 A publisher treats any 2xx as accepted.
 A subscriber answers the broadcast of its own event with 200, and an open or a close from another subscriber with 202.
-The hub answers 400 to an event that lacks a required context key, and 409 to a close or an update that names a report other than the open one.
-An update whose `updates` Bundle lacks the report also answers 400.
+The hub answers 400 to an event that lacks a required context key, and 409 to a close that names a report other than the open one.
+It answers 403 to a `DiagnosticReport-update` from a subscriber, whatever it holds.
+In this version only Roy publishes updates, so no subscriber can change the report that another is asked to store or sign.
 It broadcasts nothing for an event it rejects.
 The hub answers 202 to an event whose name it does not know, and does not broadcast it.
 
@@ -345,6 +346,7 @@ If it names the report that is already open, the hub keeps the shared content.
 ### DiagnosticReport-update
 
 Published by Roy to send report text or a status.
+A subscriber does not publish updates.
 Every update carries the report's `status`, and its text except on a discard.
 A `partial` update is a draft and leaves the case open.
 The other statuses are status changes, covered in [confirming a status change](#confirming-a-status-change).
@@ -401,7 +403,7 @@ It needs no `presentedForm`.
 After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
 
 A close from the subscriber wins over edits that Roy has not published yet.
-The hub refuses an update for the closed report, from Roy too, as it refuses any update for a report that is not open.
+Roy cannot publish an update for the closed report, as for any report that is not open.
 Roy does not open the report again, and what it does with the unsent text is its own choice.
 
 ### Content versions
@@ -410,25 +412,12 @@ The hub assigns a `context.versionId` at open and on every update.
 It adds the version to the `event` object of the open event it broadcasts.
 A version is an opaque string, unique within the topic.
 
-A publisher sends the version it holds as `context.versionId` in the `event` object of its update request, with no `context.priorVersionId`.
+The hub broadcasts each update with a new `context.versionId` and the earlier one as `context.priorVersionId`, as in the example under [DiagnosticReport-update](#diagnosticreport-update).
+A subscriber holds the version of the latest event it received for its report.
+A `context.priorVersionId` other than the version it holds shows that it missed an event, and it calls [get current context](#get-current-context).
 
-```json
-{
-  "timestamp": "2026-01-15T14:05:40.000Z",
-  "id": "5b0f6f0a-91c5-4a55-8a0e-0c6f3f1e2d77",
-  "event": {
-    "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
-    "hub.event": "DiagnosticReport-update",
-    "context.versionId": "efcac43a-ad37-4d2b-b9d4-4b2a0a1e5f4e",
-    "context": []
-  }
-}
-```
-
-The `context` is abbreviated here.
-The hub broadcasts the update with a new `context.versionId` and the earlier one as `context.priorVersionId`, as in the example under [DiagnosticReport-update](#diagnosticreport-update).
-The hub answers 409 to an update whose `context.versionId` is missing or is not the current version, and broadcasts nothing.
-FHIRcast asks only for a 4xx here.
+A subscriber sends no version in the open and close events it publishes.
+The rule that a publisher names the version it holds applies to updates, which only Roy publishes, inside the hub's process.
 
 ### Get current context
 
