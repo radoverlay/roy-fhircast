@@ -119,7 +119,7 @@ export async function startHub(options: HubOptions = {}) {
     ) {
       return { status: 400 };
     }
-    const id = subscribers.reserve({ info: infoOf(session), events });
+    const id = subscribers.reserve({ info: infoOf(session), events, origin: session.origin });
     const endpoint = `ws://127.0.0.1:${port}${SOCKET_PATH}${id}`;
     return { status: 202, body: { "hub.channel.endpoint": endpoint } };
   }
@@ -145,8 +145,8 @@ export async function startHub(options: HubOptions = {}) {
   }
 
   /** The requests under `hub.url` that carry a token. */
-  function routeHub(request: IncomingMessage, path: string, body: string): Reply {
-    const session = sessions.authorize(request.headers.authorization);
+  function routeHub(request: IncomingMessage, path: string, from: string, body: string): Reply {
+    const session = sessions.authorize(request.headers.authorization, from);
     if (!session) return { status: 401 };
     const contentType = request.headers["content-type"] ?? "";
     if (request.method === "POST" && path === HUB_PATH) {
@@ -181,7 +181,7 @@ export async function startHub(options: HubOptions = {}) {
         return sessions.confirm(from, parseJson(body));
       default:
         return path === HUB_PATH || path.startsWith(`${HUB_PATH}/`)
-          ? routeHub(request, path, body)
+          ? routeHub(request, path, from, body)
           : { status: 404 };
     }
   }
@@ -228,13 +228,13 @@ export async function startHub(options: HubOptions = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
   server.on("upgrade", (request, socket, head) => {
     const pathname = pathOf(request);
-    const allowed = allowedOrigin(request) !== undefined;
+    const from = allowedOrigin(request);
     const subscription =
-      allowed && pathname.startsWith(SOCKET_PATH)
-        ? subscribers.claim(pathname.slice(SOCKET_PATH.length))
+      from && pathname.startsWith(SOCKET_PATH)
+        ? subscribers.claim(pathname.slice(SOCKET_PATH.length), from)
         : undefined;
     if (!subscription) {
-      socket.end(`HTTP/1.1 ${allowed ? "404 Not Found" : "403 Forbidden"}\r\n\r\n`);
+      socket.end(`HTTP/1.1 ${from ? "404 Not Found" : "403 Forbidden"}\r\n\r\n`);
       return;
     }
     sockets.handleUpgrade(request, socket, head, (webSocket) =>

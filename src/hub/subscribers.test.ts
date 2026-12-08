@@ -88,6 +88,20 @@ test("a socket address works once, and only from an allowed origin", async () =>
   );
 });
 
+test("a token and a socket address work only from the origin that obtained them", async () => {
+  await start();
+  const other = "http://localhost:9999";
+  const { access_token: token } = await startSession(hub, await pair(hub));
+  const subscribed = (origin?: string) =>
+    request(hub, hub.url, { origin, token, form: subscribeForm() });
+  expect((await subscribed(other)).status).toBe(401);
+  expect((await request(hub, `${hub.url}/${hub.topic}`, { origin: other, token })).status).toBe(
+    401,
+  );
+  const { "hub.channel.endpoint": endpoint } = await answer<SubscribeResponse>(await subscribed());
+  await expect(openSocket(endpoint, other).opened).rejects.toThrow("404");
+});
+
 test("a socket address that is not used in time stops working", async () => {
   await start({ pendingLifetimeMs: 20 });
   const { access_token: token } = await startSession(hub, await pair(hub));

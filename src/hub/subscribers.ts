@@ -13,7 +13,12 @@ import { createExpiring } from "./expiring.ts";
 import type { HubEvent, SubscriberInfo, WireMessage } from "./types.ts";
 
 /** What a subscribe request asked for. `events` is kept as sent, to echo it. */
-type Subscription = { info: SubscriberInfo; events: string };
+type Subscription = {
+  info: SubscriberInfo;
+  events: string;
+  /** The origin that subscribed, which alone may open the socket. */
+  origin: string;
+};
 
 type Subscriber = Subscription & {
   socket: WebSocket;
@@ -125,7 +130,10 @@ export function createSubscribers(options: Options) {
     },
 
     /** The subscription of an endpoint, which accepts one socket. */
-    claim: (id: string) => endpoints.take(id),
+    claim(id: string, origin: string) {
+      const subscription = endpoints.take(id);
+      return subscription?.origin === origin ? subscription : undefined;
+    },
 
     /** Confirms the subscription on its socket, then resends the current open event. */
     attach(socket: WebSocket, subscription: Subscription, open?: EventEnvelope) {

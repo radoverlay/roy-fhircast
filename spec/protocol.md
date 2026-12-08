@@ -96,6 +96,7 @@ On every page load.
 
 A pairing belongs to the origin that made it.
 To any other origin its `pairingId` is unknown.
+The same holds for what a session gives: an `access_token` and a socket address work only from the origin that obtained them, and the hub answers 401 and 404 to any other.
 
 A `hubNonce` works once, and for 60 seconds.
 The hub answers 401 to one it did not issue, has already confirmed, or issued more than 60 seconds ago.

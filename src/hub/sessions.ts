@@ -17,7 +17,7 @@ export type PairingPolicy =
   | ((request: PairingRequest) => boolean | Promise<boolean>);
 
 /** What a bearer token stands for. */
-export type Session = { pairingId: string; client: App; user: User };
+export type Session = { pairingId: string; origin: string; client: App; user: User };
 
 type Options = {
   pairings: PairingStore;
@@ -128,6 +128,7 @@ export function createSessions(options: Options) {
       const token = randomToken();
       tokens.set(token, {
         pairingId,
+        origin,
         client: pairing.client,
         user: { name: user.name, email: user.email },
       });
@@ -140,9 +141,13 @@ export function createSessions(options: Options) {
       return { status: 200, body: answer };
     },
 
-    /** The session of a request's `Authorization` header, when its token is valid. */
-    authorize(header: string | undefined): Session | undefined {
-      return tokens.get(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
+    /**
+     * The session of a request's `Authorization` header, when its token is valid.
+     * A token works only from the origin that obtained it.
+     */
+    authorize(header: string | undefined, origin: string): Session | undefined {
+      const session = tokens.get(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
+      return session?.origin === origin ? session : undefined;
     },
 
     /** Forgets one pairing, or all of them, with the tokens issued under it. */
