@@ -34,13 +34,27 @@ export function browserFetch(origin = ORIGIN): BrowserFetch {
   return browser;
 }
 
-/** A `WebSocket` that sends the `Origin` header a browser would send, and a view of its frames. */
-function browserWebSocket(origin = ORIGIN) {
+/**
+ * A `WebSocket` that sends the `Origin` header a browser would send, and a view of its frames.
+ * With `holdCloses` the client is not told that a socket closed until `tellCloses` is called,
+ * as a browser notices late that a connection was cut without a word.
+ */
+function browserWebSocket(holdCloses: boolean, origin = ORIGIN) {
   const sockets: WebSocket[] = [];
   const sent: unknown[] = [];
+  const held: (() => void)[] = [];
+  let closed = 0;
   return {
     /** Every frame the client sent, parsed. */
     sent,
+    /** How many sockets have closed, whether or not the client has been told. */
+    get closed() {
+      return closed;
+    },
+    /** Tells the client of the closes that were held back. */
+    tellCloses() {
+      for (const tell of held.splice(0)) tell();
+    },
     /** Hands the client a frame, as if the hub had sent it on the latest socket. */
     deliver(frame: unknown) {
       const data = typeof frame === "string" ? frame : JSON.stringify(frame);
@@ -52,6 +66,14 @@ function browserWebSocket(origin = ORIGIN) {
         sockets.push(this);
         // Without a listener, a connection that breaks would throw.
         this.on("error", () => {});
+      }
+
+      override emit(name: string | symbol, ...args: unknown[]) {
+        if (name !== "close") return super.emit(name, ...args);
+        closed++;
+        if (!holdCloses) return super.emit(name, ...args);
+        held.push(() => super.emit(name, ...args));
+        return true;
       }
 
       override send(data: string) {
@@ -74,9 +96,10 @@ type Status = LinkState["status"];
 export async function connectClient(
   hub: { origin: string },
   overrides: Partial<ConnectOptions> = {},
+  { holdCloses = false } = {},
 ) {
   const browser = browserFetch();
-  const socket = browserWebSocket();
+  const socket = browserWebSocket(holdCloses);
   const states: LinkState[] = [];
   const entries: LogEntry[] = [];
   const waiting: { status: Status; resolve: (state: LinkState) => void }[] = [];
