@@ -6,6 +6,7 @@ import type {
   ContextEntry,
   CurrentContext,
   EventEnvelope,
+  SubscribeRefusal,
   SubscribeRequest,
   SubscribeResponse,
 } from "../protocol/messages.ts";
@@ -166,6 +167,14 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       },
       body: new URLSearchParams(form).toString(),
     });
+    if (response.status === 409) {
+      const refusal: Partial<SubscribeRefusal> = await response.json();
+      if (refusal["roy.reason"] === "taken") {
+        // Whatever this link had open is not its own any more.
+        reports.replaced();
+        throw new Halt({ status: "linked-elsewhere" });
+      }
+    }
     if (!response.ok) throw new HubError("the subscription", response.status);
     const body: SubscribeResponse = await response.json();
     return body["hub.channel.endpoint"];

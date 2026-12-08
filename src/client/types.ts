@@ -55,6 +55,11 @@ export type LinkState =
   | { status: "connected"; user: User; app: App; protocolVersion: number }
   /** The connection was lost, and the client tries again, waiting longer each time. */
   | { status: "reconnecting" }
+  /**
+   * Roy is linked in another window, which may belong to another website.
+   * `link.connect()` asks again, and succeeds once that window is gone.
+   */
+  | { status: "linked-elsewhere" }
   | { status: "stopped"; reason: StopReason };
 
 export type UpdateMeta = {
