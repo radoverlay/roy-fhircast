@@ -1,6 +1,7 @@
 import { request as httpRequest } from "node:http";
 import { afterEach, expect, test } from "vitest";
 import { PATHS } from "../protocol/constants.ts";
+import { MAX_BODY_BYTES } from "./http.ts";
 import { type Hub, type HubOptions, startHub } from "./hub.ts";
 import type { LogEntry } from "./types.ts";
 import { ORIGIN, request } from "./testing.ts";
@@ -75,6 +76,19 @@ test("a preflight is answered with the exact origin", async () => {
   });
   expect(refused.status).toBe(403);
   expect(refused.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+/** The status of a pair request whose body has this many bytes. */
+async function bodyStatus(length: number) {
+  const form = { padding: "x".repeat(length - "padding=".length) };
+  const headers = { "Content-Type": "application/json" };
+  return (await request(hub, PATHS.pair, { headers, form })).status;
+}
+
+test("a body over 1 MiB is refused, and one at the limit is read", async () => {
+  await start();
+  expect(await bodyStatus(MAX_BODY_BYTES)).toBe(400);
+  expect(await bodyStatus(MAX_BODY_BYTES + 1)).toBe(413);
 });
 
 test("an unknown path is not found, and requests are logged without contents", async () => {

@@ -1,11 +1,10 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { text } from "node:stream/consumers";
 import { WebSocketServer } from "ws";
 import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
 import type { App, Configuration, User } from "../protocol/messages.ts";
 import { parseFrame } from "../protocol/parse.ts";
-import { originAllowed, parseJson, type Reply, send } from "./http.ts";
+import { BodyTooLarge, originAllowed, parseJson, readBody, type Reply, send } from "./http.ts";
 import { createPairingStore } from "./pairings.ts";
 import { createRoy } from "./roy.ts";
 import { createSessions, type PairingPolicy, type Session } from "./sessions.ts";
@@ -129,9 +128,10 @@ export async function startHub(options: HubOptions = {}) {
     const contentType = request.headers["content-type"] ?? "";
     if (request.method === "POST" && path === HUB_PATH) {
       if (contentType.startsWith("application/x-www-form-urlencoded")) {
-        return subscribe(session, new URLSearchParams(await text(request)));
+        return subscribe(session, new URLSearchParams(await readBody(request)));
       }
-      if (contentType.startsWith("application/json")) return publish(session, await text(request));
+      if (contentType.startsWith("application/json"))
+        return publish(session, await readBody(request));
       return { status: 400 };
     }
     if (request.method === "GET" && path.startsWith(`${HUB_PATH}/`)) {
@@ -143,7 +143,7 @@ export async function startHub(options: HubOptions = {}) {
   }
 
   async function route(request: IncomingMessage, path: string, from: string): Promise<Reply> {
-    const json = async () => parseJson(await text(request));
+    const json = async () => parseJson(await readBody(request));
     switch (`${request.method} ${path}`) {
       case `GET ${PATHS.configuration}`:
         return { status: 200, body: CONFIGURATION };
@@ -185,7 +185,11 @@ export async function startHub(options: HubOptions = {}) {
       response.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
       return finish({ status: 204 });
     }
-    return finish(await route(request, pathname, from));
+    const reply = await route(request, pathname, from).catch((error: unknown) => {
+      if (error instanceof BodyTooLarge) return { status: 413 };
+      throw error;
+    });
+    return finish(reply);
   }
 
   const server = createServer((request, response) => {
