@@ -85,6 +85,10 @@ type Connection = {
 type Answer = (status: number, message?: string) => void;
 
 const REPORT_ID = /^[A-Za-z0-9\-.]{1,64}$/;
+// FHIR's date and dateTime: a time needs seconds and a zone.
+const DATE = /^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/;
+const DATE_TIME =
+  /^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01])(T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?(Z|[+-]((0\d|1[0-3]):[0-5]\d|14:00)))?)?)?$/;
 
 // Enough to recognize a broadcast or a retry, which follows its event within seconds.
 const REMEMBERED = 50;
@@ -396,6 +400,15 @@ export function createReports(connection: Connection) {
         throw new Error("A report id is 1 to 64 letters, digits, hyphens and dots.");
       }
       if (!facts.studies?.length) throw new Error("A report covers at least one study.");
+      const { birthDate } = facts.patient;
+      if (birthDate !== undefined && !DATE.test(birthDate)) {
+        throw new Error("A birth date is YYYY-MM-DD.");
+      }
+      if (facts.studies.some(({ started }) => started !== undefined && !DATE_TIME.test(started))) {
+        throw new Error(
+          "A study's start is a date, or a date and time with its zone, as in 2026-01-15T09:30:00+01:00.",
+        );
+      }
       const report = { resources: buildCase(facts), opened: deferred() };
       // A close that still waits has been overtaken.
       endCloses();

@@ -132,6 +132,18 @@ test("facts that cannot make a report are rejected before anything is sent", asy
   await expect(link.openReport({ ...CASE, studies: [] })).rejects.toThrow(
     "A report covers at least one study.",
   );
+  await expect(
+    link.openReport({ ...CASE, patient: { ...CASE.patient, birthDate: "01/02/1970" } }),
+  ).rejects.toThrow("A birth date is YYYY-MM-DD.");
+  const [study] = CASE.studies;
+  // A time without a zone is the likely mistake, and FHIR does not allow it.
+  await Promise.all(
+    ["2026-01-15T09:30:00", "2026-01-15 09:30", "15.01.2026"].map((started) =>
+      expect(link.openReport({ ...CASE, studies: [{ ...study, started }] })).rejects.toThrow(
+        "A study's start is a date",
+      ),
+    ),
+  );
   // A page in plain JavaScript may leave a part out, which rejects too and does not throw.
   const partial: Case = Object({ report: CASE.report, patient: CASE.patient });
   await expect(link.openReport(partial)).rejects.toThrow("A report covers at least one study.");

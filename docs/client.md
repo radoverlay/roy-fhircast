@@ -174,6 +174,9 @@ Everything else may be left out, so a site decides how much of the patient it sh
 `ACTION_STATUS` maps each action to the status it leaves, such as `sign` to `final`.
 A backend can store `ACTION_STATUS[action]` and pass it back as `report.status` at the next open.
 
+`openReport` rejects a report id, a birth date or a study start of the wrong form, before anything is sent.
+A time without a zone is the usual mistake.
+
 `openReport` replaces whatever report was open before, so there is no need to close in between.
 It may be called while the link is not connected: the client remembers the case and publishes it once connected.
 Its promise resolves when the hub has accepted the open, and stays pending while the link is not connected, so do not `await` it on the way to showing the case.
