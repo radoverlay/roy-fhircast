@@ -355,6 +355,10 @@ The report's `id` is that of the open report, and its `status` is the status the
 It needs no `presentedForm`.
 After the broadcast the hub drops the context and the shared content, and get current context returns the empty answer.
 
+A close from the subscriber wins over edits that Roy has not published yet.
+The hub refuses an update for the closed report, from Roy too, as it refuses any update for a report that is not open.
+Roy does not open the report again, and what it does with the unsent text is its own choice.
+
 ### Content versions
 
 The hub assigns a `context.versionId` at open and on every update.
