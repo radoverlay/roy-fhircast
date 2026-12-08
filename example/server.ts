@@ -5,7 +5,7 @@
 
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,11 +39,18 @@ function decodedPath(url: string) {
   }
 }
 
-/** Starts the server on `http://localhost`, at a free port when `port` is 0. */
+/**
+ * Starts the server at a free port when `port` is 0.
+ * It listens on both loopback addresses, since `localhost` is `::1` on one system and
+ * `127.0.0.1` on the next, and on nothing that another machine can reach.
+ */
 export async function startExampleServer(port = 8000) {
-  const server = createServer((request, response) => {
+  const serve: RequestListener = (request, response) => {
     const answer = (status: number, headers: Record<string, string> = {}, body?: string) =>
       response.writeHead(status, { "Cache-Control": "no-store", ...headers }).end(body);
+    // Another name that resolves to this machine is refused, which stops DNS rebinding.
+    const hosts = [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`];
+    if (!hosts.includes(request.headers.host ?? "")) return answer(403);
     const pathname = decodedPath(request.url ?? "/");
     if (pathname === "/") return answer(302, { Location: "/example/" });
     const file = pathname && fileAt(pathname);
@@ -58,23 +65,42 @@ export async function startExampleServer(port = 8000) {
         ),
       () => answer(404),
     );
-  });
-  server.listen(port, "localhost");
-  await once(server, "listening");
-  const address = server.address();
-  if (address && typeof address !== "string") ({ port } = address);
+  };
+  async function listen(address: string) {
+    const server = createServer(serve).listen(port, address);
+    await once(server, "listening");
+    return server;
+  }
+  const servers = [await listen("127.0.0.1")];
+  const bound = servers[0]?.address();
+  if (bound && typeof bound !== "string") ({ port } = bound);
+  try {
+    servers.push(await listen("::1"));
+  } catch (error) {
+    // A machine without IPv6 has no `::1`, and the page is then at 127.0.0.1 alone.
+    if (Object(error).code !== "EADDRNOTAVAIL") throw error;
+  }
   return {
     origin: `http://localhost:${port}`,
     async close() {
-      server.closeAllConnections();
-      server.close();
-      await once(server, "close");
+      await Promise.all(
+        servers.map((server) => {
+          server.closeAllConnections();
+          return once(server.close(), "close");
+        }),
+      );
     },
   };
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { port: { type: "string", default: "8000" } } });
+  const { values } = parseArgs({
+    // npm puts `--` before the flags of a script.
+    args: process.argv.slice(2).filter((arg) => arg !== "--"),
+    options: { port: { type: "string", default: "8000" } },
+  });
   const { origin } = await startExampleServer(Number(values.port));
-  console.log(`the example page is at ${origin}`);
+  console.log(
+    `the example page is at ${origin}, and at ${origin.replace("localhost", "127.0.0.1")}`,
+  );
 }
