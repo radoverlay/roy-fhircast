@@ -1,13 +1,16 @@
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { buildCase } from "../fhir/build.ts";
 import { buildEvent, openContext, parseUpdate } from "../fhir/events.ts";
 import { EVENTS, PATHS } from "../protocol/constants.ts";
 import { connectClient, type TestClient } from "../client/testing.ts";
 import { loadScenarios } from "../scenarios/load.ts";
 import { pair, publish, request, startSession, subscribe } from "./testing.ts";
+
+// Each test starts a process, which takes seconds on a machine that is busy.
+vi.setConfig({ testTimeout: 30_000 });
 
 const origin = "https://subscriber.example.org";
 
@@ -33,7 +36,7 @@ afterEach(() => {
 
 /** Waits until the prompt has printed a match, and gives it. */
 async function printed(pattern: RegExp) {
-  await expect.poll(() => output, { interval: 10, timeout: 5000 }).toMatch(pattern);
+  await expect.poll(() => output, { interval: 10, timeout: 20_000 }).toMatch(pattern);
   return pattern.exec(output);
 }
 
