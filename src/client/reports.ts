@@ -306,6 +306,8 @@ export function createReports(connection: Connection) {
     // A draft or a second status change that was on its way must not land on a report whose
     // status change is done, such as a draft over a signed report.
     if (report.changedBy) return answer(409, "The status of the report has already changed.");
+    // The page has let the report go, and its close is on the way to the hub.
+    if (!wanted || idOf(wanted) !== reportId) return answer(202);
     // A retry repeats its versions too, so they are compared on the first delivery only.
     if (priorVersionId === report.versionId || handled.has(event.id)) report.versionId = versionId;
     else if (!(await refresh(report))) return answer(202);

@@ -283,6 +283,18 @@ test("a close during a status change that fails follows as a plain close", async
   expect(closed()).toEqual([undefined]);
 });
 
+test("an update that arrives once the page asked for the close is only received", async () => {
+  const { hub, link, browser } = await opened();
+  const texts: string[] = [];
+  link.onReportText((text) => void texts.push(text));
+  // The close is on its way when Roy sends the draft.
+  browser.intercept = (line) => (line === "POST /hub" ? new Promise(() => {}) : undefined);
+  void link.closeReport();
+  expect(await hub.sendText("Befund")).toMatchObject({ result: "confirmed", status: 202 });
+  expect(await hub.setStatus("sign")).toMatchObject({ result: "failed" });
+  expect(texts).toEqual([]);
+});
+
 test("once a status change succeeded, the report takes no later update", async () => {
   const { hub, link, socket, received } = await opened();
   const signing = gate();

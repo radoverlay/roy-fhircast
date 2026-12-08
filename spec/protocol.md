@@ -433,6 +433,7 @@ How often Roy sends one is Roy's choice and not part of this protocol.
 The subscriber handles updates one at a time, in the order they arrive.
 It answers 400 to an update it cannot read.
 It answers 202 to an update for a report that it does not have open, since another subscriber may have it open.
+A report whose close it is about to publish, or has published, counts as not open, even before the hub has the close.
 A 409 or a 5xx would say that the update failed, which this subscriber cannot know.
 
 ### DiagnosticReport-close
