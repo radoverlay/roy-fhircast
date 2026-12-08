@@ -68,13 +68,14 @@ test("a dropped socket can be replaced under a new session, on the same topic", 
 });
 
 test("a socket dropped on the next event leaves it unanswered, for Roy to retry", async () => {
-  await start({ answerTimeoutMs: 100 });
+  await start();
   const subscriber = await connect(hub);
   const opened = await open(subscriber);
   hub.fail.dropOnNextEvent();
   const outcome = hub.setStatus("sign", "Befund");
   const event = await subscriber.event();
   await subscriber.closed;
+  hub.fail.expireAnswers();
   expect(await outcome).toEqual({ eventId: event.id, result: "unconfirmed" });
 
   const again = await subscribe(hub, await startSession(hub, subscriber.pairing));

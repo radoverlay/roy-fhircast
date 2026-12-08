@@ -180,7 +180,7 @@ test("a status handler may refuse", async () => {
 });
 
 test("a retry does not run a handler that is still running, or one that succeeded", async () => {
-  const hub = await start({ answerTimeoutMs: 40 });
+  const hub = await start();
   const connected = await client();
   await openReport(connected, hub);
   const signing = gate();
@@ -192,7 +192,10 @@ test("a retry does not run a handler that is still running, or one that succeede
   const observed = watch(hub);
 
   // Roy gives up waiting and retries while the subscriber is still signing.
-  const { eventId, result } = await hub.setStatus("sign", "Befund");
+  const sign = hub.setStatus("sign", "Befund");
+  await expect.poll(() => connected.received(EVENTS.update), { interval: 2 }).toBe(1);
+  hub.fail.expireAnswers();
+  const { eventId, result } = await sign;
   expect(result).toBe("unconfirmed");
   void hub.retry();
   await expect.poll(() => connected.received(EVENTS.update), { interval: 2 }).toBe(2);

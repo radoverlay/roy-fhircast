@@ -42,8 +42,6 @@ async function start(options: HubOptions = {}) {
 
 afterEach(() => hub.close());
 
-const SHORT = { answerTimeoutMs: 100 };
-
 const CASE_FACTS = {
   report: { id: "report-1", text: "Vorbefund" },
   patient: { id: "TEST-0001" },
@@ -98,7 +96,7 @@ test("a draft reaches the subscriber with its text and the next version", async 
 });
 
 test("a draft is confirmed by a 202, failed by an error and unconfirmed in silence", async () => {
-  await start(SHORT);
+  await start();
   const received = hub.sendText("Eins");
   subscriber.answer((await subscriber.event()).id, 202);
   expect(await received).toMatchObject({ result: "confirmed", by: "answer", status: 202 });
@@ -122,6 +120,7 @@ test("a draft is confirmed by a 202, failed by an error and unconfirmed in silen
 
   const silent = hub.sendText("Vier");
   const fourth = await subscriber.event();
+  hub.fail.expireAnswers();
   expect(await silent).toEqual({ eventId: fourth.id, result: "unconfirmed" });
   expect(hub.report?.statusChange).toBeUndefined();
 });
@@ -327,10 +326,11 @@ test("a syncerror from the subscriber fails the change with its reason", async (
 });
 
 test("an unconfirmed change is retried as the same event, and then confirmed", async () => {
-  await start(SHORT);
+  await start();
   const first = hub.setStatus("sign", "Befund");
   const event = await subscriber.event();
   await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
+  hub.fail.expireAnswers();
   expect(await first).toEqual({ eventId: event.id, result: "unconfirmed" });
   expect(hub.report?.statusChange?.result).toBe("unconfirmed");
 
@@ -379,10 +379,11 @@ test("a retry is refused once a newer update followed the status change", async 
 });
 
 test("a late 200 still confirms a change that was not confirmed in time", async () => {
-  await start(SHORT);
+  await start();
   const observed = watch(hub);
   const outcome = hub.setStatus("sign");
   const event = await subscriber.event();
+  hub.fail.expireAnswers();
   expect((await outcome).result).toBe("unconfirmed");
   subscriber.answer(event.id);
   await observed.next("answer");
