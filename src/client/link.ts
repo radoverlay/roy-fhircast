@@ -151,13 +151,18 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     throw stopped(result === "unknown-pairing" ? "hub-error" : result);
   }
 
-  async function subscribe({ url, topic, token }: Session, events: string[]): Promise<string> {
+  async function subscribe(
+    { url, topic, token }: Session,
+    events: string[],
+    takeOver: boolean,
+  ): Promise<string> {
     const form: SubscribeRequest = {
       "hub.channel.type": "websocket",
       "hub.mode": "subscribe",
       "hub.topic": topic,
       "hub.events": events.join(","),
       "roy.window": windowId,
+      ...(takeOver && { "roy.takeover": "true" }),
     };
     const response = await request(url, {
       method: "POST",
@@ -317,7 +322,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     void attempt(false);
   }
 
-  async function establish(interactive: boolean, mine: number) {
+  async function establish(interactive: boolean, takeOver: boolean, mine: number) {
     const live = () => {
       if (mine !== epoch) throw new Replaced();
     };
@@ -336,7 +341,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     const next = await openSession(interactive, live);
     if (next.topic !== session?.topic) reports.restarted();
     session = next;
-    const endpoint = await subscribe(next, events);
+    const endpoint = await subscribe(next, events, takeOver);
     live();
     await openSocket(endpoint, mine);
     live();
@@ -358,9 +363,9 @@ export async function connect(options: ConnectOptions): Promise<Link> {
       : { status: "unreachable", permission: granted };
   }
 
-  async function run(interactive: boolean, mine: number): Promise<LinkState> {
+  async function run(interactive: boolean, takeOver: boolean, mine: number): Promise<LinkState> {
     try {
-      await establish(interactive, mine);
+      await establish(interactive, takeOver, mine);
     } catch (error) {
       if (mine !== epoch) return state;
       if (error instanceof Halt) {
@@ -385,12 +390,13 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     return state;
   }
 
-  function attempt(interactive: boolean): Promise<LinkState> {
+  /** Only an attempt that the page asked for takes the link over. One of the client's own never does. */
+  function attempt(interactive: boolean, takeOver = false): Promise<LinkState> {
     const mine = ++epoch;
     clearTimeout(timer);
     dropSocket();
     showProgress();
-    attempting = run(interactive, mine);
+    attempting = run(interactive, takeOver, mine);
     return attempting;
   }
 
@@ -406,10 +412,10 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     get state() {
       return state;
     },
-    connect({ interactive = true } = {}) {
+    connect({ interactive = true, takeOver = false } = {}) {
       if (state.status === "connected") return Promise.resolve(state);
       const underway = state.status === "connecting" || state.status === "pairing";
-      return (underway && attempting) || attempt(interactive);
+      return (underway && attempting) || attempt(interactive, takeOver);
     },
     disconnect: () => halt({ status: "stopped", reason: "disconnected" }),
     get report() {
@@ -427,6 +433,6 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     },
   };
 
-  await attempt(options.interactive ?? true);
+  await attempt(options.interactive ?? true, options.takeOver);
   return link;
 }

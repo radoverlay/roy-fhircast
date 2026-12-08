@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { openReport, useHub } from "./testing.ts";
+import { watch } from "../hub/testing.ts";
+import { EVENTS } from "../protocol/constants.ts";
+import { memoryKeyStore } from "./keys.ts";
+import { memoryStorage } from "./node.ts";
+import { CASE, openReport, useHub } from "./testing.ts";
 
 const { start, client } = useHub();
 
@@ -66,4 +70,60 @@ test("a window that was away finds the link taken, and lets go of its report", a
   first.browser.requests.length = 0;
   await quiet();
   expect(first.browser.requests).toEqual([]);
+});
+
+test("a window takes the link over when its page asks, and the other one stops", async () => {
+  const { hub, first, second } = await twoWindows();
+  const published = watch(hub);
+  expect(await second.link.connect({ takeOver: true })).toMatchObject({ status: "connected" });
+  expect(await first.state("stopped")).toEqual({ status: "stopped", reason: "replaced" });
+  expect(first.link.report).toBeUndefined();
+  // The report stays open at Roy, and the window that took over does not have it.
+  expect(await published.next("answer")).toMatchObject({ eventName: EVENTS.open, status: 202 });
+  expect(second.link.report).toBeUndefined();
+  expect(hub.report?.id).toBe("report-1");
+  expect(published.events.filter(({ type }) => type === "event")).toEqual([]);
+
+  first.browser.requests.length = 0;
+  await quiet();
+  expect(first.browser.requests).toEqual([]);
+  expect(second.link.state.status).toBe("connected");
+});
+
+test("the replaced window takes the link back, and its report is published again", async () => {
+  const { hub, first, second } = await twoWindows();
+  await second.link.connect({ takeOver: true });
+  await first.state("stopped");
+  // Without a takeover it is refused like any other window.
+  expect(await first.link.connect()).toEqual({ status: "linked-elsewhere" });
+
+  const before = hub.report?.versionId;
+  expect(await first.link.connect({ takeOver: true })).toMatchObject({ status: "connected" });
+  expect(await second.state("stopped")).toEqual({ status: "stopped", reason: "replaced" });
+  await expect.poll(() => first.link.report?.id).toBe("report-1");
+  await expect.poll(() => first.link.report?.versionId).toBe(hub.report?.versionId);
+  expect(hub.report?.versionId).not.toBe(before);
+});
+
+test("a window that takes over on load opens its own case over the report it found", async () => {
+  const { hub, first } = await twoWindows();
+  const second = await client({ keyStore: first.keyStore, takeOver: true });
+  expect(second.statuses()).toEqual(["connecting", "connected"]);
+  await first.state("stopped");
+  await second.link.openReport({ ...CASE, report: { id: "report-2" } });
+  expect(hub.report?.id).toBe("report-2");
+});
+
+test("a page that loads again before its old socket is gone keeps the link and its report", async () => {
+  const hub = await start();
+  const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
+  const before = await client(kept);
+  await openReport(before, hub);
+  // The page before the reload is gone, though the hub still holds its socket.
+  const reloaded = await client(kept);
+  expect(reloaded.statuses()).toEqual(["connecting", "connected"]);
+  await expect.poll(() => reloaded.link.report?.id).toBe("report-1");
+  expect(hub.report?.id).toBe("report-1");
+  // "Duplicate tab" copies the storage too, and the original then finds itself replaced.
+  expect(await before.state("stopped")).toEqual({ status: "stopped", reason: "replaced" });
 });

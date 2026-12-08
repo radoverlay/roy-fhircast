@@ -28,6 +28,8 @@ export type StopReason =
  * Where the link stands.
  * Only `connecting`, `pairing` and `reconnecting` change on their own.
  * Every other state but `connected` waits for `link.connect()`, best called from a click.
+ * After `linked-elsewhere`, and after `stopped` with `replaced`, only
+ * `link.connect({ takeOver: true })` takes the link from the window that holds it.
  */
 export type LinkState =
   | { status: "connecting" }
@@ -113,10 +115,16 @@ export type ConnectOptions = {
    */
   interactive?: boolean;
   /**
+   * Whether this first attempt takes the link from another window that holds it.
+   * Without it the link then stops at `linked-elsewhere`, which is the default.
+   * It says nothing about prompts, which `interactive` governs.
+   */
+  takeOver?: boolean;
+  /**
    * Called when `link.report` becomes another report, or none.
    * Besides the page's own open and close, this happens when a status change ends with a close,
-   * when another subscriber opens or closes a report, and when a reload finds the report that
-   * this tab had open before.
+   * when another window takes the link, and when a reload finds the report that this tab had
+   * open before.
    */
   onReport?: (report: Link["report"]) => void;
   /** Receives event names, ids and statuses, never message contents. */
@@ -150,8 +158,10 @@ export type Link = {
    * Connects again after the link stopped or could not connect, and resolves like `connect`.
    * While the link is connected, connecting or pairing, it changes nothing.
    * While the link is reconnecting, it tries again at once.
+   * With `takeOver`, the attempt takes the link from another window that holds it, and that
+   * window stops with the reason `replaced`.
    */
-  connect(options?: { interactive?: boolean }): Promise<LinkState>;
+  connect(options?: { interactive?: boolean; takeOver?: boolean }): Promise<LinkState>;
   /** Closes the connection and stops reconnecting. Roy keeps the report it has open. */
   disconnect(): void;
   /** Disconnects and deletes the stored pairing, so that the next `connect()` pairs again. */
