@@ -153,6 +153,17 @@ pnpm run example  # the page at http://localhost:8000, in another
 The page is also served at `http://127.0.0.1:8000`, which is another origin with a pairing of its own.
 [The example's README](example/README.md) says how to use it, and how to replay a scenario against it.
 
+The same page is published at `https://radoverlay.github.io/roy-fhircast/`, once it has been deployed, for trying a public HTTPS page against a hub on your own machine.
+
+```sh
+pnpm run hub --origin https://radoverlay.github.io
+```
+
+Then open the published page and click "Connect to Roy".
+The browser is expected to ask for permission to reach your local machine, and the pairing request then appears at the hub's prompt.
+The deploy is manual, so the published page can be older than the sources.
+Every site under that address shares its origin, so allow it on the stand-in only, as [on a public page](example/README.md#on-a-public-page) explains.
+
 ## Feedback
 
 We would like to hear from developers who try this, and from anyone who reads the protocol.

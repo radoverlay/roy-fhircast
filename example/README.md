@@ -9,6 +9,7 @@ There is no framework, no bundler and no dependency.
 | [`page.ts`](page.ts)       | The integration: a fake backend, the link to Roy, the page.  |
 | [`index.html`](index.html) | The markup, with [`style.css`](style.css).                   |
 | [`server.ts`](server.ts)   | A development server that serves the sources to the browser. |
+| [`build.ts`](build.ts)     | A build of the page as a static site, for a public address.  |
 
 The cases are the synthetic ones in [`scenarios/fixtures.json`](../scenarios/fixtures.json).
 The fake backend lives in the page, has nothing to do with Roy's own servers, and forgets everything on a reload.
@@ -39,6 +40,35 @@ Reload the page, and it connects again without a new pairing.
 The address names the case on screen, so the page shows it again and opens it at Roy again, as [reload](../docs/client.md#reload) advises.
 The page says whether the case is open at Roy, which stops being so when another tab opens a different case.
 `help` at the hub's prompt lists the rest, such as `drop` to cut the socket and `offline` to stop answering.
+
+## On a public page
+
+The same page is published at `https://radoverlay.github.io/roy-fhircast/`, once it has been deployed.
+There it is a public HTTPS page that reaches a hub on your own machine, which is the setup that [browser access to loopback](../docs/browser.md) is about, and which has not been tried yet.
+
+```sh
+pnpm run hub --origin https://radoverlay.github.io
+```
+
+The origin is the scheme and the hostname alone, with no path.
+
+1. Open the published page and click "Connect to Roy".
+2. The browser is expected to ask for permission to reach your local machine.
+   Allow it.
+3. The pairing request then appears at the hub's prompt, where you type `approve`.
+
+From there the page works as the local one does.
+[What to observe on a public page](../docs/browser.md#what-to-observe-on-a-public-page) lists what to look for.
+
+Every site under `https://radoverlay.github.io` has that one origin, so a hub that allows it allows all of them.
+Allow it on the stand-in only.
+
+The deploy is manual.
+The [Pages workflow](../.github/workflows/pages.yaml) runs only when a person starts it, so the published page can be older than this directory.
+
+`pnpm run build:example` writes the site to `dist`, which is what the workflow publishes.
+A static host cannot strip types, so the build has the compiler emit `page.ts` and every module that it imports as JavaScript, with each import rewritten to the `.js` file.
+Every address in the site is relative, so it can be served under any path.
 
 ## Seeing every path
 
