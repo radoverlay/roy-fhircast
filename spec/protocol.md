@@ -717,6 +717,24 @@ The client does not answer it on the new socket.
 For a status change, the rules in [confirming a status change](#confirming-a-status-change) apply, and Roy retries with the same `id`.
 If the change succeeds after the socket dropped, the client still publishes the close.
 
+### Reload
+
+A page that reloads loses its socket and its state, while the hub still holds the report it opened.
+The page cannot say in time that it is going away, so it publishes no close.
+
+The client keeps the `id` of its latest accepted open event in the tab's `sessionStorage`, and removes it when the report is no longer open.
+The stored value is an event `id` and nothing else.
+When the hub resends an open event after the reload, and its `id` is the stored one, the client has that report open again.
+It takes the case from the resent event and the version from [get current context](#get-current-context), and answers the event with 200.
+
+The client takes back only the open event that this tab published.
+An open under any other `id` belongs to another subscriber or another tab, and is answered with 202.
+The client never closes a report at the hub on its own after a reload.
+The page then closes the report, or opens another, when it knows what is on screen.
+
+The resent open carries the status and the text of the first broadcast.
+A page that stored drafts or a status since then opens the report again with what it has stored.
+
 ## Several studies on one report
 
 A report may cover several accessions.

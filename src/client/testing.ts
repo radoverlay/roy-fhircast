@@ -62,6 +62,16 @@ export function browserWebSocket(origin = ORIGIN) {
   };
 }
 
+/** What `sessionStorage` is to a tab: it outlives a reload, and no other tab sees it. */
+export function memoryStorage(): NonNullable<ConnectOptions["storage"]> {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, value),
+    removeItem: (key) => void items.delete(key),
+  };
+}
+
 export const CLIENT_APP = { name: "Example Worklist", version: "1.0.0" };
 export const CLIENT_USER = { name: "Kim Example", email: "kim@example.org" };
 
@@ -89,6 +99,7 @@ export async function connectClient(
     fetch: browser.fetch,
     WebSocket: socket.WebSocket,
     reconnect: { initialMs: 10, maxMs: 40 },
+    storage: memoryStorage(),
     ...overrides,
     keyStore,
     log(entry) {

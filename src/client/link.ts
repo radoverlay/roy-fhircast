@@ -43,6 +43,14 @@ class Replaced extends Error {}
  * Show a "Connect to Roy" button, which calls `link.connect()`, in every state except
  * `connecting`, `pairing`, `connected` and `reconnecting`.
  */
+/** A page in a sandboxed frame has no storage, and then finds no report again after a reload. */
+function tabStorage(): ConnectOptions["storage"] {
+  try {
+    return globalThis.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function connect(options: ConnectOptions): Promise<Link> {
   const {
@@ -54,7 +62,8 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     permission = loopbackPermission,
     log = () => {},
   } = options;
-
+  const { storage = tabStorage() } = options;
+  const openKey = `roy-fhircast.open:${hub}`;
   const request = loopbackFetch(options.fetch ?? ((url, init) => fetch(url, init)));
   const target = { request, hub };
   const SocketImpl: new (url: string) => Socket = options.WebSocket ?? WebSocket;
@@ -217,7 +226,10 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     topic: () => session?.topic,
     publish,
     current: currentContext,
-
+    ownOpen: {
+      get: () => storage?.getItem(openKey) ?? undefined,
+      set: (id) => (id ? storage?.setItem(openKey, id) : storage?.removeItem(openKey)),
+    },
     changed: () => options.onReport?.(reports.report),
     log,
   });

@@ -108,7 +108,8 @@ export type ConnectOptions = {
   /**
    * Called when `link.report` becomes another report, or none.
    * Besides the page's own open and close, this happens when a status change ends with a close,
-   * and when another subscriber opens or closes a report.
+   * when another subscriber opens or closes a report, and when a reload finds the report that
+   * this tab had open before.
    */
   onReport?: (report: Link["report"]) => void;
   /** Receives event names, ids and statuses, never message contents. */
@@ -122,7 +123,11 @@ export type ConnectOptions = {
   origin?: string;
   /** Defaults to IndexedDB. */
   keyStore?: KeyStore;
-
+  /**
+   * Remembers across a reload which open event this tab published. It holds an event id only.
+   * Defaults to `sessionStorage`, which each tab has for itself.
+   */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   fetch?: Fetch;
   WebSocket?: new (url: string) => Socket;
   /** Reads the browser's permission to reach loopback. */

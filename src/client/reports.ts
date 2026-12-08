@@ -7,6 +7,7 @@ import {
   type SyncError,
 } from "../fhir/events.ts";
 import { encodeReportText } from "../fhir/text.ts";
+import type { Resource } from "../fhir/types.ts";
 
 import { EVENTS, type EventName } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
@@ -51,7 +52,8 @@ function deferred(): Deferred {
  */
 type OpenReport = {
   resources: CaseResources;
-
+  /** The id of the latest open event that this link published for it. */
+  openId?: string;
   /** The content version, which the hub assigns when it broadcasts the open. */
   versionId?: string;
   /** The id of the open event that the version was first taken from. */
@@ -76,7 +78,11 @@ type Connection = {
   ) => Promise<number>;
   /** Asks the hub for the current context. */
   current: () => Promise<CurrentContext>;
-
+  /**
+   * Keeps the id of the open event that the hub holds for this link, in the tab's own storage,
+   * so that the page finds its report again after a reload.
+   */
+  ownOpen: { get: () => string | undefined; set: (id: string | undefined) => void };
   /** Called when the report this link has open at the hub is another one, or none. */
   changed: () => void;
   log: (entry: LogEntry) => void;
@@ -97,9 +103,23 @@ function remember<V>(map: Map<string, V>, id: string, value: V) {
 
 const idOf = ({ resources }: OpenReport) => resources.report.id;
 
+/**
+ * The case of an open event that this tab published before a reload, as the hub sends it back.
+ * The hub is trusted to return the resources as they were sent.
+ */
+function caseOf(context: ContextEntry[]): CaseResources | undefined {
+  const of = (key: string) => contextEntries(context, key).map(({ resource }) => resource);
+  const found = { report: of("report")[0], patient: of("patient")[0], studies: of("study") };
+  return isCase(found) ? found : undefined;
+}
+
+function isCase(found: { report?: Resource; patient?: Resource }): found is CaseResources {
+  return typeof found.report?.id === "string" && found.patient !== undefined;
+}
+
 /** Follows the report that the page has open, and keeps the hub in step with it. */
 export function createReports(connection: Connection) {
-  const { connected, topic, publish, current, changed, log } = connection;
+  const { connected, topic, publish, current, ownOpen, changed, log } = connection;
   /** The report the page wants open, and the one this link has open at the hub. */
   let wanted: OpenReport | undefined;
   let atHub: OpenReport | undefined;
@@ -119,6 +139,7 @@ export function createReports(connection: Connection) {
     if (atHub === report) return;
     atHub?.closed.resolve();
     atHub = report;
+    ownOpen.set(report?.openId);
     changed();
   }
 
@@ -134,7 +155,10 @@ export function createReports(connection: Connection) {
     const opening = wanted;
     const report = opening ?? atHub;
     if (!report) return;
-    const sent = (id: string) => remember(published, id, report);
+    const sent = (id: string) => {
+      remember(published, id, report);
+      if (opening) report.openId = id;
+    };
     const { resources } = report;
     const status = opening
       ? await publish(EVENTS.open, openContext(resources), sent)
@@ -198,6 +222,26 @@ export function createReports(connection: Connection) {
     atHub.opened.resolve();
     if (wanted === atHub) wanted = undefined;
     setAtHub(undefined);
+  }
+
+  /**
+   * After a reload: takes the report back that this tab had open, when the hub resends the
+   * very open event that this tab published. Nothing else is ever adopted.
+   */
+  function adopt(event: EventEnvelope): OpenReport | undefined {
+    if (atHub || wanted || event.id !== ownOpen.get()) return undefined;
+    const resources = caseOf(event.event.context);
+    if (!resources) return undefined;
+    const report = { resources, openId: event.id, opened: deferred(), closed: deferred() };
+    remember(published, event.id, report);
+    wanted = report;
+    // The resent open carries the version of the open, so the current one is asked for.
+    queueMicrotask(() => {
+      refresh(report).catch((error: unknown) =>
+        log({ what: "recovery failed", name: errorName(error) }),
+      );
+    });
+    return report;
   }
 
   async function update(event: EventEnvelope, answer: Answer): Promise<void> {
@@ -320,7 +364,7 @@ export function createReports(connection: Connection) {
     receive(event: EventEnvelope, answer: Answer) {
       switch (knownEvent(event.event["hub.event"])) {
         case EVENTS.open: {
-          const report = published.get(event.id);
+          const report = published.get(event.id) ?? adopt(event);
           if (!report) {
             // Another subscriber's open replaces the report that was open before. When it
             // opens the same report, both have it, and the next update brings the version.
