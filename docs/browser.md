@@ -12,11 +12,30 @@ The client follows these rules, so a subscriber that uses it need only start the
 | Fetch option           | Pass `targetAddressSpace: "loopback"` only when `Request.prototype` supports it, and retry without it on a `TypeError`.                                                                                                     |
 | Permission state       | Query `loopback-network` only, inside try and catch, treating failure as `prompt`. Never query `local-network-access`, which crashes older Chrome.                                                                          |
 | Telling failures apart | The browser gives the same error for a denied permission and for Roy not running. Infer from the permission state: `denied` means permission or policy, `granted` means Roy is not running, and anything else means either. |
-| Embedded in an iframe  | A cross-origin iframe needs `allow="loopback-network"` from the page that embeds it.                                                                                                                                        |
+| Embedded in an iframe  | A cross-origin iframe needs `allow="loopback-network"` from the page that embeds it, as [in an iframe](#in-an-iframe) describes.                                                                                            |
 | Managed browsers       | The Chrome and Edge policy `LoopbackNetworkAllowedForUrls` grants the permission in advance.                                                                                                                                |
 | Firefox                | Has an equivalent prompt. Expected to work, and untested.                                                                                                                                                                   |
 | Safari                 | Blocks loopback from secure pages. Unsupported.                                                                                                                                                                             |
 | Secure context         | The client stores its key with Web Crypto, which needs a secure context. A public HTTPS page and a local `http://localhost` page both qualify.                                                                              |
+
+## The hub runs beside the browser
+
+The page reaches the hub at `127.0.0.1`, which is the machine that the browser runs on.
+So Roy, or the stand-in hub, must run on that machine.
+With a remote development machine, a container or WSL, forward port 44769 to where the hub runs.
+A browser on another device, such as a phone or a remote desktop session, cannot reach it.
+
+## In an iframe
+
+A subscriber that runs inside a frame of another application can connect, with three things to know.
+All three come from the browsers' documentation, and none has been tried.
+
+- The embedding page must delegate the permission, with `allow="loopback-network"` on the `<iframe>`, when the frame's origin differs from its own.
+  The frame's developer cannot do that from inside the frame.
+- The hub sees the frame's own origin, and that origin is the one that has to be on the list of [allowed origins](client.md#allowed-origins) and that Roy's pairing prompt names.
+  The embedding page's origin plays no part.
+- A browser that partitions the storage of a third-party frame keeps the pairing per embedding site, so the same subscriber embedded in two sites pairs twice.
+  A sandboxed frame without `allow-same-origin` has no storage at all: it would pair on every load, and it finds no report again after a reload.
 
 ## A page served from loopback
 
