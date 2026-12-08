@@ -50,7 +50,7 @@ export const reasonFor = ({ status, message }: AnswerFrame) =>
   message ?? `The subscriber answered with status ${status}.`;
 
 /** The one subscription of a topic: its socket, deliveries and answers. */
-export function createSubscribers(options: Options) {
+export function createSubscription(options: Options) {
   const { answerTimeoutMs, topicId, log, emit, tap, onAnswer } = options;
   // Holds the subscription from the answer to its request until its socket opens. A newer one
   // takes its place, so the address of the one before stops working.

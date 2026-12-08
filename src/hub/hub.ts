@@ -14,7 +14,7 @@ import { MAX_BODY_BYTES, originAllowed, readBody, type Reply, send } from "./htt
 import { createPairingStore } from "./pairings.ts";
 import { createRoy } from "./roy.ts";
 import { bearerOf, createSessions, type PairingPolicy, type Session } from "./sessions.ts";
-import { createSubscribers } from "./subscribers.ts";
+import { createSubscription } from "./subscription.ts";
 import { createTopic } from "./topic.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { HubEvent, SubscriberInfo, WireMessage } from "./types.ts";
@@ -101,7 +101,7 @@ export async function startHub(options: HubOptions = {}) {
     describe: () => ({ "hub.url": origin() + HUB_PATH, "hub.topic": topic.id, user, app }),
   });
 
-  const subscribers = createSubscribers({
+  const subscription = createSubscription({
     answerTimeoutMs,
     pendingLifetimeMs: PENDING_LIFETIME_MS,
     topicId: () => topic.id,
@@ -110,7 +110,7 @@ export async function startHub(options: HubOptions = {}) {
     tap,
     onAnswer: (answer) => roy.answered(answer),
   });
-  const roy = createRoy({ topic, broadcast: subscribers.broadcast, answerTimeoutMs, emit });
+  const roy = createRoy({ topic, broadcast: subscription.broadcast, answerTimeoutMs, emit });
 
   function subscribe(session: Session, form: URLSearchParams): Reply {
     const events = form.get("hub.events");
@@ -124,7 +124,7 @@ export async function startHub(options: HubOptions = {}) {
     }
     const { origin: from, pairingId } = session;
     const window = form.get("roy.window") || undefined;
-    const id = subscribers.reserve(
+    const id = subscription.reserve(
       { info: infoOf(session), events, origin: from, pairingId, window },
       form.get("roy.takeover") === "true",
     );
@@ -151,7 +151,7 @@ export async function startHub(options: HubOptions = {}) {
       after() {
         emit({ type: "event", event: broadcast ?? event, status, subscriber: infoOf(session) });
         if (!broadcast) return;
-        subscribers.broadcast(broadcast);
+        subscription.broadcast(broadcast);
         roy.received(broadcast);
       },
     };
@@ -248,17 +248,17 @@ export async function startHub(options: HubOptions = {}) {
   server.on("upgrade", (request, socket, head) => {
     const pathname = pathOf(request);
     const from = allowedOrigin(request);
-    const subscription =
+    const claimed =
       from && pathname.startsWith(SOCKET_PATH)
-        ? subscribers.claim(pathname.slice(SOCKET_PATH.length), from)
+        ? subscription.claim(pathname.slice(SOCKET_PATH.length), from)
         : undefined;
-    if (!subscription) {
+    if (!claimed) {
       socket.end(`HTTP/1.1 ${from ? "404 Not Found" : "403 Forbidden"}\r\n\r\n`);
       return;
     }
     tap({ kind: "socket", url: `ws://127.0.0.1:${port}${pathname}` });
     sockets.handleUpgrade(request, socket, head, (webSocket) =>
-      subscribers.attach(webSocket, subscription, topic.report?.open),
+      subscription.attach(webSocket, claimed, topic.report?.open),
     );
   });
 
@@ -293,7 +293,7 @@ export async function startHub(options: HubOptions = {}) {
     },
     /** The subscriber whose socket is open, if there is one. */
     get subscriber() {
-      return subscribers.current();
+      return subscription.current();
     },
 
     /** Roy publishes a draft of the report text. A 200 or a 202 confirms it. */
@@ -324,13 +324,13 @@ export async function startHub(options: HubOptions = {}) {
     /** Failures to inject, for testing how a subscriber recovers. */
     fail: {
       /** Cuts the socket now, as a lost connection would. */
-      dropSockets: () => subscribers.drop(),
+      dropSockets: () => subscription.drop(),
       /** Cuts the socket that receives the next event, right after it is sent and unanswered. */
-      dropOnNextEvent: () => subscribers.dropOnNextEvent(),
+      dropOnNextEvent: () => subscription.dropOnNextEvent(),
       /** While offline the hub refuses connections, as when Roy is not running. */
       offline: async (on: boolean) => {
         if (!on) return server.listening ? undefined : listen();
-        subscribers.drop();
+        subscription.drop();
         return unlisten();
       },
       /** While set, the session answer carries a `hubProof` that does not verify. */
@@ -341,7 +341,7 @@ export async function startHub(options: HubOptions = {}) {
        */
       forgetPairing: (pairingId?: string) => {
         sessions.forget(pairingId);
-        subscribers.end("The pairing was forgotten.", pairingId);
+        subscription.end("The pairing was forgotten.", pairingId);
       },
       /**
        * The time for an answer ends now: every pending update is not confirmed, and every
@@ -349,15 +349,15 @@ export async function startHub(options: HubOptions = {}) {
        */
       expireAnswers: () => {
         roy.expire();
-        subscribers.expire();
+        subscription.expire();
       },
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
       /** Sends the subscriber a frame of the caller's making, to test what it tolerates. */
-      sendFrame: (frame: unknown) => subscribers.sendFrame(frame),
+      sendFrame: (frame: unknown) => subscription.sendFrame(frame),
       /** Roy restarts: the subscription ends, and the next session has a new, empty topic. */
       restart: () => {
-        subscribers.end("The Roy session ended.");
+        subscription.end("The Roy session ended.");
         sessions.reset();
         roy.reset();
         topic.restart();
@@ -367,7 +367,7 @@ export async function startHub(options: HubOptions = {}) {
 
     async close() {
       roy.reset();
-      subscribers.end("The hub closed.");
+      subscription.end("The hub closed.");
       await unlisten();
     },
   };

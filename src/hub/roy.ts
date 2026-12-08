@@ -3,7 +3,7 @@ import { EVENTS } from "../protocol/constants.ts";
 import type { AnswerFrame, EventEnvelope } from "../protocol/messages.ts";
 import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
 import type { Action, StatusAction } from "../protocol/status.ts";
-import { reasonFor } from "./subscribers.ts";
+import { reasonFor } from "./subscription.ts";
 import type { Topic } from "./topic.ts";
 import type { HubEvent, Outcome, ReportState } from "./types.ts";
 
