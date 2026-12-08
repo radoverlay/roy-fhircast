@@ -54,6 +54,7 @@ RadOverlay manages that list.
 It answers 403 to a request that fails either check or has no `Origin`, and this covers the WebSocket upgrade too.
 The hub answers CORS preflights with the exact origin, the allowed methods, and the headers `authorization, content-type`.
 It answers 413 to a request whose body is over 1 MiB.
+A request whose path it cannot parse is refused like any other unknown path, and must not end the hub.
 
 These checks defend against other websites.
 They do not defend against another program on the same machine, which can send any `Origin` it likes.

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { EVENTS } from "../protocol/constants.ts";
+import { EVENTS, PATHS } from "../protocol/constants.ts";
 import type { SubscribeResponse } from "../protocol/messages.ts";
 import { type Hub, type HubOptions, startHub } from "./hub.ts";
 import { answer, connect, openSocket, pair, request, startSession, subscribe } from "./testing.ts";
@@ -85,6 +85,12 @@ test("a socket address works once, and only from an allowed origin", async () =>
   await expect(openSocket(`ws://127.0.0.1:${hub.port}/hub/ws/unknown`).opened).rejects.toThrow(
     "404",
   );
+});
+
+test("a socket path that is not a valid URL is refused, and the hub lives on", async () => {
+  await start();
+  await expect(openSocket(`ws://127.0.0.1:${hub.port}//`).opened).rejects.toThrow("404");
+  expect((await request(hub, PATHS.configuration)).status).toBe(200);
 });
 
 test("observers see subscribers connect and disconnect", async () => {

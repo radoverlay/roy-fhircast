@@ -50,6 +50,9 @@ const CONFIGURATION: Configuration = {
   capabilities: { supportsGetCurrentContext: true },
 };
 
+// Taken as text, since a URL parser throws on a path such as `//`.
+const pathOf = (request: IncomingMessage) => (request.url ?? "/").split("?")[0] ?? "/";
+
 const infoOf = ({ client, user }: Session): SubscriberInfo => ({ name: client.name, user });
 
 /** Starts a stand-in for Roy Desktop: the hub, and the controls of the report editor. */
@@ -170,8 +173,6 @@ export async function startHub(options: HubOptions = {}) {
     }
   }
 
-  const pathOf = (request: IncomingMessage) => new URL(request.url ?? "/", origin());
-
   // The Host check stops DNS rebinding, and the Origin check stops other websites.
   function allowedOrigin({ headers }: IncomingMessage) {
     return headers.host === `127.0.0.1:${port}` && originAllowed(headers.origin, allowedOrigins)
@@ -180,7 +181,7 @@ export async function startHub(options: HubOptions = {}) {
   }
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
-    const { pathname } = pathOf(request);
+    const pathname = pathOf(request);
     const finish = (reply: Reply) => {
       log({ what: "request", name: `${request.method} ${pathname}`, status: reply.status });
       send(response, reply);
@@ -213,7 +214,7 @@ export async function startHub(options: HubOptions = {}) {
   });
   const sockets = new WebSocketServer({ noServer: true });
   server.on("upgrade", (request, socket, head) => {
-    const { pathname } = pathOf(request);
+    const pathname = pathOf(request);
     const allowed = allowedOrigin(request) !== undefined;
     const subscription =
       allowed && pathname.startsWith(SOCKET_PATH)
