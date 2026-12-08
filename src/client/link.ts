@@ -74,7 +74,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   const request = loopbackFetch(options.fetch ?? ((url, init) => fetch(url, init)));
   const target = { request, hub };
   const SocketImpl: new (url: string) => Socket = options.WebSocket ?? WebSocket;
-  const { initialMs = 500, maxMs = 30_000 } = options.reconnect ?? {};
+  const { initialMs = 500, maxMs = 30_000, takenMs = 500 } = options.reconnect ?? {};
 
   let state: LinkState = { status: "stopped", reason: "disconnected" };
   /** The latest session. It is kept after a disconnect, to tell whether Roy restarted since. */
@@ -147,11 +147,12 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     throw stopped(result === "unknown-pairing" ? "hub-error" : result);
   }
 
+  /** Gives the address of the socket, or undefined while another subscription holds the topic. */
   async function subscribe(
     { url, topic, token }: Session,
     events: string[],
     takeOver: boolean,
-  ): Promise<string> {
+  ): Promise<string | undefined> {
     const form: SubscribeRequest = {
       "hub.channel.type": "websocket",
       "hub.mode": "subscribe",
@@ -169,11 +170,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     });
     if (response.status === 409) {
       const refusal: Partial<SubscribeRefusal> = await response.json();
-      if (refusal["roy.reason"] === "taken") {
-        // Whatever this link had open is not its own any more.
-        reports.replaced();
-        throw new Halt({ status: "linked-elsewhere" });
-      }
+      if (refusal["roy.reason"] === "taken") return undefined;
     }
     if (!response.ok) throw new HubError("the subscription", response.status);
     const body: SubscribeResponse = await response.json();
@@ -336,8 +333,21 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     const next = await openSession(interactive, live);
     if (next.topic !== session?.topic) reports.restarted();
     session = next;
-    const endpoint = await subscribe(next, events, takeOver);
+    let endpoint = await subscribe(next, events, takeOver);
     live();
+    if (!endpoint) {
+      // The subscription in the way may be this page's own, from before a reload or a lost
+      // socket, which the hub has not seen end yet. So the client asks once more, a moment on.
+      await new Promise((resolve) => setTimeout(resolve, takenMs));
+      live();
+      endpoint = await subscribe(next, events, takeOver);
+      live();
+    }
+    if (!endpoint) {
+      // Whatever this link had open is not its own any more.
+      reports.replaced();
+      throw new Halt({ status: "linked-elsewhere" });
+    }
     await openSocket(endpoint, mine);
     live();
     delay = initialMs;

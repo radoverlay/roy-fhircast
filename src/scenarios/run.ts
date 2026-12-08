@@ -42,7 +42,7 @@ type Run = {
   wire: Wire;
   roy: Roy;
   /** Makes the page do what a step intends. Left out when the runner itself is the subscriber. */
-  page?: (intent: Intent) => void | Promise<void>;
+  page?: (intent: Intent, step: Step) => void | Promise<void>;
   /** Whether the steps of `given` scenarios are held to loosely. */
   lenientGiven?: boolean;
 };
@@ -51,7 +51,7 @@ type Run = {
 export function run(scenario: Scenario, { wire, roy, page, lenientGiven = false }: Run) {
   async function perform(step: Step) {
     const lenient = lenientGiven && step.given;
-    if (step.intent) await page?.(step.intent);
+    if (step.intent) await page?.(step.intent, step);
     if ("action" in step) return roy.act(step);
     if ("sees" in step) return roy.sees(step);
     if ("request" in step) return wire.request(step.request, lenient);

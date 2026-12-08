@@ -116,7 +116,7 @@ type Status = LinkState["status"];
 
 /**
  * Connects the real client to a hub, as a page at `ORIGIN` would.
- * The key store is in memory, and a lost connection is retried within milliseconds.
+ * The key store is in memory, and the client waits only milliseconds before it tries again.
  */
 export async function connectClient(
   hub: { origin: string },
@@ -136,7 +136,7 @@ export async function connectClient(
     origin: ORIGIN,
     fetch: browser.fetch,
     WebSocket: socket.WebSocket,
-    reconnect: { initialMs: 10, maxMs: 40 },
+    reconnect: { initialMs: 10, maxMs: 40, takenMs: 10 },
     storage: memoryStorage(),
     ...overrides,
     keyStore,

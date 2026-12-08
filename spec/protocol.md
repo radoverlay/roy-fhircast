@@ -294,13 +294,24 @@ While a subscription exists, the hub answers 409 to another subscribe request, w
 ```
 
 `roy.reason` is for the client, and `hub.reason` is a line for a developer.
-The client then tells the page that Roy is linked in another window, and does not try again on its own.
 The hub answers 400 to a subscribe request that it cannot read, whether or not a subscription exists.
 
 A subscribe request that carries the field `roy.takeover` with the value `true` replaces whatever subscription exists, where the hub would otherwise answer 409.
 This is a takeover.
 It is the page's choice, and the client never asks for one on its own.
 Nothing else replaces a subscription: the hub does not tell one window from another, so a request from the page that held the subscription before is refused like any other while that subscription exists.
+
+The subscription in the way may therefore be the client's own.
+A page that reloads, and a client that has just lost its socket, can ask before the hub has seen the earlier socket end.
+So a client that is refused waits for a short pause and sends the subscribe request once more.
+The client pauses for 500 milliseconds, which a subscriber can change.
+On loopback a hub learns of a closed socket within milliseconds, so the pause leaves it ample time, and a second window is still told without a wait that its user would notice.
+If the second request is refused too, the client tells the page that Roy is linked in another window, and does not try again on its own.
+A takeover is never refused in this way, and needs no second request.
+
+The hub holds the topic from its 202, and not from the socket, so that the answer to a subscribe request does not depend on how far an earlier one has come.
+That is why an address lasts only 5 seconds.
+A page that reloads between the 202 and its socket leaves a subscription that nobody will open, and is refused until that time is up.
 
 To replace a subscription, the hub ends it before it answers the request.
 It sends the `denied` frame with `"roy.reason": "replaced"` beside the other fields, and closes the socket.
@@ -859,8 +870,8 @@ When the hub answers 401 to a request that carries the token, the client starts 
 3. The hub confirms the subscription and resends the current open event, if there is one.
 4. When the client has a report open, it calls [get current context](#get-current-context).
 
-In step 2 the hub may answer 409, because another window took the link while this one was away.
-The client then stops trying, as [one subscription](#one-subscription) says.
+In step 2 the hub may answer 409: it has not seen the lost socket end yet, or another window took the link while this one was away.
+The client asks once more after its pause, and stops trying if it is refused again, as [one subscription](#one-subscription) says.
 
 A new session returns the same `hub.topic` for as long as the Roy session lasts.
 A different `hub.topic` means Roy restarted and the hub holds no context.
@@ -894,6 +905,7 @@ The page cannot say in time that it is going away, so it publishes no close.
 
 A reload is not a takeover.
 The page subscribes like any other, and the topic is free once the hub has seen the socket from before the reload end.
+A page that is back sooner is refused once, and gets through with its second request, as [one subscription](#one-subscription) says.
 
 The client also keeps the `id` of its latest accepted open event in the tab's `sessionStorage`, and removes it when the report is no longer open.
 The stored value is an event `id` and nothing else.
@@ -919,7 +931,9 @@ A page that stored drafts or a status since then opens the report again with wha
 One limit is known.
 A copy of a tab's `sessionStorage` holds the `id` of the open event.
 "Duplicate tab" makes such a copy, and so may a window that the page opens.
-The copy is refused like any second window.
+The copy is refused like any second window, and a client that was refused takes no report back, also when its page then takes the link over.
+A copy that takes over as it loads was never refused.
+It takes the original's report back, as a page does after a reload, and tells its page.
 
 ## Several studies on one report
 

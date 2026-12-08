@@ -131,7 +131,8 @@ A runner that drives a page performs the intent, and then expects the rest of th
 | `{ "do": "refuse", "message": text }` | Refuses the update, with this reason.                                                   |
 | `{ "do": "stall" }`                   | Does not finish the update yet. A later step may still end it.                          |
 | `{ "do": "reload" }`                  | Reloads: the page goes away without a close, and connects again with what a tab keeps.  |
-|                                       | The step is the one where its socket closes.                                            |
+|                                       | On the step where its socket closes, the hub has seen the socket go before the page     |
+|                                       | is back. On any other step the page is back first, and a later step closes the socket.  |
 
 The page begins to handle an update when it arrives, and ends it at the step with the intent.
 That is how a scenario says that a second draft arrives while the first is still being stored.
@@ -219,6 +220,12 @@ The stand-in waits 50 milliseconds for a pairing decision in the scenarios that 
 At a `sees` step with `unconfirmed` it ends the time for an answer there and then, and the timeout itself keeps its 10 seconds.
 So an answer never comes too late because the machine is slow.
 
+A client that is refused a subscription pauses before it asks once more, and that pause is not a step either.
+What a scenario has between the two requests, such as the earlier socket closing, has happened when the second request is sent.
+A runner that drives the client holds each subscribe request of the client until the step that has it, so the client's pause can be as short as 10 milliseconds, as it is here.
+A request that is still held after the last step fails the run, as one that the scenario does not have.
+A page that is replayed pauses for as long as its client does.
+
 A runner waits several seconds for each expected message, and fails the step when none comes.
 That wait is only sat through when a run fails.
 After the last step it waits a short moment, and fails if anything arrived that the scenario does not have.
@@ -302,11 +309,11 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 | `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
 |       | A sign that is performed before the subscriber has noticed the drop.                              |
 |       | A reload of the page, a token that expired, and a restart of Roy.                                 |
-|       | A page that loads again before the hub has seen its old socket close.                             |
+|       | A page that loads again before the hub has seen its old socket close, and is refused once.        |
 | `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
 |       | An update for a report that the subscriber does not have open.                                    |
 | `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.  |
 | `10`  | A close from the page while Roy has unsent edits.                                                 |
-| `11`  | A second window that is refused while the first holds the subscription.                           |
+| `11`  | A second window that is refused twice, a moment apart, while the first holds the subscription.    |
 |       | A takeover, after which the first window is told, stops, and stays away from a free topic.        |
 |       | A takeover while a sign is unanswered, which only a retry to the new subscription resolves.       |

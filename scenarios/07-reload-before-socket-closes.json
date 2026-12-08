@@ -1,11 +1,14 @@
 {
   "$schema": "./scenario.schema.json",
   "title": "The page loads again before the hub has seen its old socket close, and gets through when it asks once more",
-  "consumers": ["hub"],
+  "consumers": ["hub", "client"],
   "given": ["03-open-one-study"],
   "steps": [
     {
       "actor": "subscriber",
+      "intent": {
+        "do": "reload"
+      },
       "request": {
         "method": "POST",
         "path": "/session",

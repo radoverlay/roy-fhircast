@@ -1,6 +1,6 @@
 {
   "$schema": "./scenario.schema.json",
-  "title": "A second window is refused while the first holds the subscription",
+  "title": "A second window is refused, asks once more a moment later, and is refused again",
   "given": ["03-open-one-study"],
   "steps": [
     {
@@ -95,6 +95,36 @@
             "version": {
               "$like": "1.0.0"
             }
+          }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": {
+          "$var": "token"
+        },
+        "form": {
+          "hub.channel.type": "websocket",
+          "hub.mode": "subscribe",
+          "hub.topic": {
+            "$var": "topic"
+          },
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 409,
+        "json": {
+          "roy.reason": "taken",
+          "hub.reason": {
+            "$like": "The topic already has a subscription."
           }
         }
       }

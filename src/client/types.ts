@@ -59,6 +59,7 @@ export type LinkState =
   | { status: "reconnecting" }
   /**
    * Roy is linked in another window, which may belong to another website.
+   * The client has asked twice, a moment apart.
    * `link.connect()` asks again, and succeeds once that window is gone.
    */
   | { status: "linked-elsewhere" }
@@ -148,8 +149,15 @@ export type ConnectOptions = {
   WebSocket?: new (url: string) => Socket;
   /** Reads the browser's permission to reach loopback. */
   permission?: () => Promise<LoopbackPermission>;
-  /** The wait before the second attempt to reconnect, and the longest wait. */
-  reconnect?: { initialMs?: number; maxMs?: number };
+  /**
+   * The waits in milliseconds.
+   * `initialMs` is the wait before the second attempt to reconnect, 500 by default, and `maxMs`
+   * is the longest wait, 30 seconds by default.
+   * `takenMs` is the pause before the client subscribes once more after the hub answered that
+   * the topic has a subscription, 500 by default. The hub may not have seen the earlier socket
+   * of this page end yet, as right after a reload or a lost connection.
+   */
+  reconnect?: { initialMs?: number; maxMs?: number; takenMs?: number };
 };
 
 export type Link = {

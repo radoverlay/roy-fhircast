@@ -1,7 +1,11 @@
 import { expect, test } from "vitest";
+import type { Hub } from "../hub/hub.ts";
 import { watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
-import { CASE, openReport, useHub } from "./testing.ts";
+import { memoryKeyStore } from "./keys.ts";
+import type { Fetch } from "./loopback.ts";
+import { memoryStorage } from "./node.ts";
+import { browserFetch, CASE, openReport, type TestClient, useHub } from "./testing.ts";
 
 const { start, client } = useHub();
 
@@ -38,9 +42,10 @@ async function twoWindows() {
   return { hub, first, second };
 }
 
-test("a second window is told that Roy is linked elsewhere, and does not try again", async () => {
+test("a second window asks twice, is told that Roy is linked elsewhere, and stops", async () => {
   const { hub, first, second } = await twoWindows();
   expect(second.statuses()).toEqual(["connecting", "linked-elsewhere"]);
+  expect(second.browser.requests.filter((line) => line === "POST /hub")).toHaveLength(2);
   expect(first.link.state.status).toBe("connected");
   second.browser.requests.length = 0;
   await quiet();
@@ -110,4 +115,116 @@ test("a window that takes over on load opens its own case over the report it fou
   await first.state("stopped");
   await second.link.openReport({ ...CASE, report: { id: "report-2" } });
   expect(hub.report?.id).toBe("report-2");
+});
+
+/**
+ * A `fetch` that calls `refused` when the hub has refused a subscribe request, before the
+ * client learns of it. `answers` has the status of each subscribe request.
+ */
+function subscribing(refused: () => Promise<void>) {
+  const browser = browserFetch();
+  const answers: number[] = [];
+  const fetch: Fetch = async (url, init) => {
+    const response = await browser.fetch(url, init);
+    const type = new Headers(init?.headers).get("Content-Type");
+    if (type !== "application/x-www-form-urlencoded") return response;
+    answers.push(response.status);
+    if (response.status === 409) await refused();
+    return response;
+  };
+  return { fetch, answers };
+}
+
+/** The hub sees the socket go that a page has given up. */
+async function ends(hub: Hub, { socket }: TestClient) {
+  socket.endKept();
+  await expect.poll(() => hub.subscriber).toBeUndefined();
+}
+
+test("a page that loads again before its old socket is gone asks once more, and keeps its report", async () => {
+  const hub = await start();
+  const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
+  const before = await client(kept);
+  await openReport(before, hub);
+  // The page before the reload is gone, while the hub still holds its socket.
+  before.socket.keepOpen();
+  before.link.disconnect();
+
+  const page = subscribing(() => ends(hub, before));
+  const reloaded = await client({ ...kept, fetch: page.fetch });
+  expect(page.answers).toEqual([409, 202]);
+  expect(reloaded.statuses()).toEqual(["connecting", "connected"]);
+  await expect.poll(() => reloaded.link.report?.id).toBe("report-1");
+  expect(hub.report?.id).toBe("report-1");
+});
+
+test("a link that lost its socket before the hub did asks once more, and keeps its report", async () => {
+  const hub = await start();
+  const page = subscribing(() => ends(hub, mine));
+  const mine = await client({ fetch: page.fetch });
+  await openReport(mine, hub);
+  mine.socket.lose();
+  expect(mine.link.state.status).toBe("reconnecting");
+  await mine.state("connected");
+  expect(page.answers).toEqual([202, 409, 202]);
+  expect(mine.link.report).toMatchObject({ id: "report-1", versionId: hub.report?.versionId });
+});
+
+test("a link whose lost socket the hub goes on holding stops at linked elsewhere", async () => {
+  const hub = await start();
+  const mine = await client();
+  await openReport(mine, hub);
+  const subscribes = mine.browser.requests.filter((line) => line === "POST /hub").length;
+  mine.socket.lose();
+  await mine.state("linked-elsewhere");
+  expect(mine.link.report).toBeUndefined();
+  // It asked twice.
+  expect(mine.browser.requests.filter((line) => line === "POST /hub")).toHaveLength(subscribes + 2);
+  // The page asks again once the hub has seen the socket go.
+  await ends(hub, mine);
+  expect(await mine.link.connect()).toMatchObject({ status: "connected" });
+});
+
+/**
+ * A tab with a report open, and what "Duplicate tab" gives the new tab: the pairing, and a copy
+ * of the tab's storage. A window that the page opens gets the same.
+ */
+async function duplicated() {
+  const hub = await start();
+  const storage = memoryStorage();
+  const original = await client({ storage });
+  await openReport(original, hub);
+  const key = `roy-fhircast.open:${hub.origin}`;
+  const copy = memoryStorage();
+  copy.setItem(key, storage.getItem(key) ?? "");
+  const reports: (string | undefined)[] = [];
+  const onReport = (report?: { id: string }) => void reports.push(report?.id);
+  return {
+    hub,
+    original,
+    reports,
+    options: { keyStore: original.keyStore, storage: copy, onReport },
+  };
+}
+
+test("a copy of the tab is refused, and takes no report when its page then takes over", async () => {
+  const { hub, original, reports, options } = await duplicated();
+  const copy = await client(options);
+  expect(copy.link.state).toEqual({ status: "linked-elsewhere" });
+  expect(original.link.state.status).toBe("connected");
+
+  const observed = watch(hub);
+  expect(await copy.link.connect({ takeOver: true })).toMatchObject({ status: "connected" });
+  expect(await observed.next("answer")).toMatchObject({ eventName: EVENTS.open, status: 202 });
+  expect(copy.link.report).toBeUndefined();
+  expect(reports).toEqual([]);
+});
+
+test("a copy of the tab that takes over on load takes the original's report", async () => {
+  const { hub, original, reports, options } = await duplicated();
+  const copy = await client({ ...options, takeOver: true });
+  await expect.poll(() => copy.link.report?.id).toBe("report-1");
+  expect(reports).toEqual(["report-1"]);
+  expect(hub.report?.id).toBe("report-1");
+  expect(await original.state("stopped")).toEqual({ status: "stopped", reason: "replaced" });
 });
