@@ -61,6 +61,7 @@
           "event": {
             "hub.topic": { "$var": "topic" },
             "hub.event": "DiagnosticReport-close",
+            "context.versionId": { "$absent": true },
             "context": [
               {
                 "key": "report",

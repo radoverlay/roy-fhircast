@@ -274,24 +274,26 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 
 ## The scenarios
 
-| Files | Show                                                                                               |
-| ----- | -------------------------------------------------------------------------------------------------- |
-| `01`  | A pairing that is approved, denied, or not decided in time.                                        |
-| `02`  | A session with its subscription, a pairing the hub forgot, and a hub proof that is wrong.          |
-|       | After a forgotten pairing the subscriber pairs again only when its user asks.                      |
-| `03`  | Opening a report with one study, with several, and with existing draft text.                       |
-| `04`  | A draft that is stored, one that fails, and a second draft before the first is answered.           |
-| `05`  | Sign, preliminary, addendum and discard, each confirmed and closed by a close that names it.       |
-| `06`  | A sign that is refused with a reason, one that gets no answer, and one retried under the same id.  |
-|       | A sign that a 202, a `syncerror` or an unrelated close does not confirm, and a late 200 that does. |
-|       | One status change at a time, and a new sign after a newer draft.                                   |
-|       | A retry that stays allowed when the page opens the same report again.                              |
-|       | Nothing but a retry after a sign that was not confirmed, until it has failed for certain.          |
-|       | Nothing at all after a sign that was confirmed, also when the report is opened again.              |
-|       | A close from the page that waits for the sign it is performing, and then names it.                 |
-| `07`  | A socket that drops while a draft is stored, and while a sign is performed.                        |
-|       | A reload of the page, a token that expired, and a restart of Roy.                                  |
-| `08`  | A close for a report that is not open, and an update that a subscriber publishes.                  |
-|       | An update for a report that the subscriber does not have open, and a second subscriber.            |
-| `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.   |
-| `10`  | A close from the page while Roy has unsent edits.                                                  |
+| Files | Show                                                                                              |
+| ----- | ------------------------------------------------------------------------------------------------- |
+| `01`  | A pairing that is approved, denied, or not decided in time.                                       |
+| `02`  | A session with its subscription, a pairing the hub forgot, and a hub proof that is wrong.         |
+|       | After a forgotten pairing the subscriber pairs again only when its user asks.                     |
+| `03`  | Opening a report with one study, with several, and with existing draft text.                      |
+| `04`  | A draft that is stored, one that fails, and a second draft before the first is answered.          |
+| `05`  | Sign, preliminary, addendum and discard, each confirmed and closed by a close that names it.      |
+| `06`  | A sign that is refused with a reason, one that gets no answer, and one retried under the same id. |
+|       | A sign that a 202 or a `syncerror` does not confirm, and a late 200 that does.                    |
+|       | A close confirms only by naming the status event: one with the status that Roy asked for and no   |
+|       | name does not, one that names another event does not, and one that names it does without a 200.   |
+|       | One status change at a time, and a new sign after a newer draft.                                  |
+|       | A retry that stays allowed when the page opens the same report again.                             |
+|       | Nothing but a retry after a sign that was not confirmed, until it has failed for certain.         |
+|       | Nothing at all after a sign that was confirmed, also when the report is opened again.             |
+|       | A close from the page that waits for the sign it is performing, and then names it.                |
+| `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
+|       | A reload of the page, a token that expired, and a restart of Roy.                                 |
+| `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
+|       | An update for a report that the subscriber does not have open, and a second subscriber.           |
+| `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.  |
+| `10`  | A close from the page while Roy has unsent edits.                                                 |
