@@ -9,8 +9,18 @@ export type LoopbackPermission = "granted" | "denied" | "prompt";
 
 type Permissions = { query(descriptor: { name: string }): Promise<{ state: LoopbackPermission }> };
 
-/** The browser's permission to reach loopback. `prompt` when the browser cannot say. */
-export async function loopbackPermission(): Promise<LoopbackPermission> {
+const LOCAL_PAGE = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * The browser's permission to reach loopback. `prompt` when the browser cannot say.
+ * `host` is the hostname of the page.
+ */
+export async function loopbackPermission(
+  host = typeof location === "undefined" ? "" : location.hostname,
+): Promise<LoopbackPermission> {
+  // A page that is itself served from loopback reaches Roy with no prompt, yet the browser
+  // reports `prompt` for it, which would keep a local page from ever connecting on load.
+  if (LOCAL_PAGE.has(host)) return "granted";
   try {
     // Only this name is asked for, since `local-network-access` crashes older Chrome.
     const permissions: Permissions = navigator.permissions;

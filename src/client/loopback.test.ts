@@ -77,3 +77,15 @@ test("a browser that cannot say gives prompt", async () => {
   vi.stubGlobal("navigator", { permissions: { query: refuse } });
   expect(await loopbackPermission()).toBe("prompt");
 });
+
+test("a page served from loopback needs no permission, whatever the browser reports", async () => {
+  const query = vi.fn<() => Promise<{ state: string }>>();
+  query.mockResolvedValue({ state: "prompt" });
+  vi.stubGlobal("navigator", { permissions: { query } });
+  expect(await loopbackPermission("localhost")).toBe("granted");
+  expect(await loopbackPermission("127.0.0.1")).toBe("granted");
+  expect(await loopbackPermission("worklist.example.org")).toBe("prompt");
+  vi.stubGlobal("location", { hostname: "localhost" });
+  expect(await loopbackPermission()).toBe("granted");
+  expect(query).toHaveBeenCalledTimes(1);
+});
