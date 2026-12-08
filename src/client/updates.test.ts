@@ -42,7 +42,14 @@ test("a draft goes to the handler, and Roy learns that it is stored", async () =
 });
 
 test("without a handler a draft is only received, and a status change fails", async () => {
-  const { hub } = await opened();
+  const { hub, link } = await opened();
+  // A handler that was removed, and one that a later handler replaced, are both gone.
+  const first = link.onReportText(() => {});
+  const removeText = link.onReportText(() => {});
+  first();
+  expect(await hub.sendText("Befund")).toMatchObject({ result: "confirmed", status: 200 });
+  removeText();
+  link.onReportStatus(() => {})();
   expect(await hub.sendText("Befund")).toMatchObject({ result: "confirmed", status: 202 });
   expect(await hub.setStatus("sign")).toMatchObject({
     result: "failed",

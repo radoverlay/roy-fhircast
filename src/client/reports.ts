@@ -103,6 +103,20 @@ function remember<V>(map: Map<string, V>, id: string, value: V) {
 
 const idOf = ({ resources }: OpenReport) => resources.report.id;
 
+/** Holds one handler. Setting it replaces any earlier one, and gives a function that removes it. */
+function slot<H>() {
+  let current: H | undefined;
+  return {
+    get: () => current,
+    set: (handler: H) => {
+      current = handler;
+      return () => {
+        if (current === handler) current = undefined;
+      };
+    },
+  };
+}
+
 /**
  * The case of an open event that this tab published before a reload, as the hub sends it back.
  * The hub is trusted to return the resources as they were sent.
@@ -127,9 +141,11 @@ export function createReports(connection: Connection) {
   /** The opens and closes this link published, by event id, to know its own broadcasts. */
   const published = new Map<string, OpenReport>();
 
-  let textHandler: ReportTextHandler | undefined;
-  let statusHandler: ReportStatusHandler | undefined;
-  let syncErrorHandler: ((error: SyncError) => void) | undefined;
+  const handlers = {
+    text: slot<ReportTextHandler>(),
+    status: slot<ReportStatusHandler>(),
+    syncError: slot<(error: SyncError) => void>(),
+  };
   /** Updates are handled one at a time, in the order they arrived. */
   let queue = Promise.resolve();
   /** Whether the handler succeeded, for each update handled lately, by event id. */
@@ -266,12 +282,12 @@ export function createReports(connection: Connection) {
     const meta = { eventId: event.id, reportId, versionId, priorVersionId };
     let run;
     if (action === "draft") {
-      const handler = textHandler;
+      const handler = handlers.text.get();
       if (text === undefined) return answer(400, "The draft has no text.");
       if (!handler) return answer(202);
       run = () => handler(text, meta);
     } else {
-      const handler = statusHandler;
+      const handler = handlers.status.get();
       if (!handler) return answer(501, "The subscriber does not handle status changes.");
       run = () => handler(action, { ...meta, ...(text !== undefined && { text }) });
     }
@@ -344,15 +360,7 @@ export function createReports(connection: Connection) {
       return report.opened.promise;
     },
 
-    setTextHandler(handler: ReportTextHandler) {
-      textHandler = handler;
-    },
-    setStatusHandler(handler: ReportStatusHandler) {
-      statusHandler = handler;
-    },
-    setSyncErrorHandler(handler: (error: SyncError) => void) {
-      syncErrorHandler = handler;
-    },
+    handlers,
 
     close(): Promise<void> {
       const closing = atHub;
@@ -396,7 +404,7 @@ export function createReports(connection: Connection) {
           return;
         case EVENTS.syncError: {
           const error = parseSyncError(event);
-          if (error) syncErrorHandler?.(error);
+          if (error) handlers.syncError.get()?.(error);
           return answer(200);
         }
         // Received only: an event from another subscriber, or one this client does not know.

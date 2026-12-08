@@ -167,20 +167,21 @@ export type Link = {
   closeReport(): Promise<void>;
 
   /**
-   * Sets the handler for drafts, replacing any earlier one.
+   * Sets the handler for drafts, replacing any earlier one, and gives a function that removes it.
    * Updates are handled one at a time, in the order Roy sent them.
    * Without a handler the client answers a draft 202, received only.
    */
-  onReportText(handler: ReportTextHandler): void;
+  onReportText(handler: ReportTextHandler): () => void;
   /**
-   * Sets the handler for status changes, replacing any earlier one.
+   * Sets the handler for status changes, replacing any earlier one, and gives a function that
+   * removes it.
    * Without a handler the client answers a status change with an error.
    */
-  onReportStatus(handler: ReportStatusHandler): void;
+  onReportStatus(handler: ReportStatusHandler): () => void;
   /**
    * Sets the handler for a `syncerror`, which says that another participant on the topic
-   * refused or failed, or lost its connection.
+   * refused or failed, or lost its connection, and gives a function that removes it.
    * It carries a short reason for a person, and names the event and the subscriber if known.
    */
-  onSyncError(handler: (error: SyncError) => void): void;
+  onSyncError(handler: (error: SyncError) => void): () => void;
 };
