@@ -188,7 +188,10 @@ export async function startHub(options: HubOptions = {}) {
     return finish(await route(request, pathname, from));
   }
 
-  const server = createServer((request, response) => void handle(request, response));
+  const server = createServer((request, response) => {
+    // A request that breaks off mid-body must not take the hub down.
+    handle(request, response).catch(() => response.destroy());
+  });
   const sockets = new WebSocketServer({ noServer: true });
   server.on("upgrade", (request, socket, head) => {
     const { pathname } = pathOf(request);
