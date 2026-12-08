@@ -1,0 +1,108 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber refuses a sign with a reason, and the report stays open",
+  "given": ["04-draft-saved"],
+  "steps": [
+    { "actor": "roy", "action": "sign" },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "statusId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "statusVersion" },
+          "context.priorVersionId": { "$var": "version" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "final",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-1" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "refuse", "message": "The synthetic report is locked." },
+      "frame": {
+        "id": { "$var": "statusId" },
+        "status": 409,
+        "message": "The synthetic report is locked."
+      }
+    },
+    {
+      "actor": "roy",
+      "sees": "failed",
+      "event": { "$var": "statusId" },
+      "reason": "The synthetic report is locked."
+    },
+    { "actor": "roy", "action": "send-text", "text": { "$fixture": "texts.draft-2" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "secondDraftId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "secondVersion" },
+          "context.priorVersionId": { "$var": "statusVersion" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-2" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "succeed" },
+      "frame": { "id": { "$var": "secondDraftId" }, "status": 200 }
+    },
+    { "actor": "roy", "sees": "confirmed", "event": { "$var": "secondDraftId" } }
+  ]
+}
