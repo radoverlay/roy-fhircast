@@ -1,0 +1,125 @@
+import { EVENTS, type EventName } from "../protocol/constants.ts";
+import type { ContextEntry, EventEnvelope } from "../protocol/messages.ts";
+import { contextEntries, isObject, knownEvent } from "../protocol/parse.ts";
+import { type Action, actionForStatus, statusForAction } from "../protocol/status.ts";
+import { type CaseResources, reportCore } from "./build.ts";
+import { decodeReportText, encodeReportText } from "./text.ts";
+import type { Attachment, Bundle, DiagnosticReport, ReportStatus } from "./types.ts";
+
+export function openContext({ report, patient, studies }: CaseResources): ContextEntry[] {
+  return [
+    { key: "report", resource: report },
+    { key: "patient", resource: patient },
+    ...studies.map((study) => ({ key: "study", resource: study })),
+  ];
+}
+
+/** The close carries the status the subscriber has stored, and no text. */
+export function closeContext(resources: CaseResources, status: ReportStatus): ContextEntry[] {
+  const { presentedForm: _, ...report } = resources.report;
+  return openContext({ ...resources, report: { ...report, status } });
+}
+
+export type UpdateFacts = {
+  reportId: string;
+  /** The `id` of the `Patient` resource in the open context. */
+  patientId: string;
+  action: Action;
+  /** Left out only on a discard. */
+  text?: string;
+};
+
+export function updateContext({ reportId, patientId, action, text }: UpdateFacts): ContextEntry[] {
+  const patient = { reference: `Patient/${patientId}` };
+  const report: DiagnosticReport = {
+    ...reportCore(reportId, statusForAction(action), patient),
+    ...(text !== undefined && { presentedForm: [encodeReportText(text)] }),
+  };
+  const updates: Bundle<DiagnosticReport> = {
+    resourceType: "Bundle",
+    type: "transaction",
+    entry: [{ request: { method: "PUT", url: `DiagnosticReport/${reportId}` }, resource: report }],
+  };
+  return [
+    { key: "report", reference: { reference: `DiagnosticReport/${reportId}` } },
+    { key: "patient", reference: patient },
+    { key: "updates", resource: updates },
+  ];
+}
+
+type Versions = { versionId?: string; priorVersionId?: string };
+
+export function buildEvent(
+  topic: string,
+  name: EventName,
+  context: ContextEntry[],
+  { versionId, priorVersionId }: Versions = {},
+): EventEnvelope {
+  return {
+    timestamp: new Date().toISOString(),
+    id: crypto.randomUUID(),
+    event: {
+      "hub.topic": topic,
+      "hub.event": name,
+      ...(versionId && { "context.versionId": versionId }),
+      ...(priorVersionId && { "context.priorVersionId": priorVersionId }),
+      context,
+    },
+  };
+}
+
+export type ReportUpdate = {
+  reportId: string;
+  action: Action;
+  text?: string;
+  versionId: string;
+  priorVersionId: string;
+};
+
+function isAttachments(value: unknown): value is Attachment[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (form) =>
+        isObject(form) && typeof form.contentType === "string" && typeof form.data === "string",
+    )
+  );
+}
+
+function updatedReport(bundle: unknown, reportId: string) {
+  if (!isObject(bundle) || bundle.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) {
+    return undefined;
+  }
+  for (const entry of bundle.entry) {
+    const resource: unknown = isObject(entry) ? entry.resource : undefined;
+    if (
+      isObject(resource) &&
+      resource.resourceType === "DiagnosticReport" &&
+      resource.id === reportId
+    ) {
+      return resource;
+    }
+  }
+  return undefined;
+}
+
+/** Reads a received update, or gives undefined when it is not one this link understands. */
+export function parseUpdate({ event }: EventEnvelope): ReportUpdate | undefined {
+  if (knownEvent(event["hub.event"]) !== EVENTS.update) return undefined;
+  const versionId = event["context.versionId"];
+  const priorVersionId = event["context.priorVersionId"];
+  if (typeof versionId !== "string" || typeof priorVersionId !== "string") return undefined;
+
+  const reference = contextEntries(event.context, "report")[0]?.reference?.reference;
+  const reportId = typeof reference === "string" ? reference.split("/").at(-1) : undefined;
+  if (!reportId) return undefined;
+
+  const report = updatedReport(contextEntries(event.context, "updates")[0]?.resource, reportId);
+  const action = typeof report?.status === "string" ? actionForStatus(report.status) : undefined;
+  if (!report || !action) return undefined;
+
+  const text = isAttachments(report.presentedForm)
+    ? decodeReportText(report.presentedForm)
+    : undefined;
+  return { reportId, action, ...(text !== undefined && { text }), versionId, priorVersionId };
+}
