@@ -10,7 +10,7 @@ export type Consumer = "hub" | "client" | "page";
 /** What the page does at a step, in its first window unless `window` says otherwise. */
 export type Intent = { window?: "second" } & (
   | { do: "connect"; takeOver?: true }
-  | { do: "close" | "succeed" | "stall" | "reload" }
+  | { do: "close" | "succeed" | "stall" | "reload" | "lose-socket" }
   | { do: "open"; case: string }
   | { do: "fail" | "refuse"; message: string }
 );

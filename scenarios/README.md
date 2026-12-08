@@ -133,6 +133,8 @@ A runner that drives a page performs the intent, and then expects the rest of th
 | `{ "do": "reload" }`                  | Reloads: the page goes away without a close, and connects again with what a tab keeps.  |
 |                                       | On the step where its socket closes, the hub has seen the socket go before the page     |
 |                                       | is back. On any other step the page is back first, and a later step closes the socket.  |
+| `{ "do": "lose-socket" }`             | Loses its socket before the hub does: the subscriber takes the socket for closed and    |
+|                                       | connects again, while the hub holds it until a later step closes it.                    |
 
 The page begins to handle an update when it arrives, and ends it at the step with the intent.
 That is how a scenario says that a second draft arrives while the first is still being stored.
@@ -310,6 +312,7 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 |       | A sign that is performed before the subscriber has noticed the drop.                              |
 |       | A reload of the page, a token that expired, and a restart of Roy.                                 |
 |       | A page that loads again before the hub has seen its old socket close, and is refused once.        |
+|       | A subscriber that connects again before the hub has seen its lost socket close, likewise.         |
 | `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
 |       | An update for a report that the subscriber does not have open.                                    |
 | `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.  |

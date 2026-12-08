@@ -41,7 +41,7 @@
           "required": ["do"],
           "additionalProperties": false,
           "properties": {
-            "do": { "enum": ["close", "succeed", "stall", "reload"] },
+            "do": { "enum": ["close", "succeed", "stall", "reload", "lose-socket"] },
             "window": { "$ref": "#/$defs/window" }
           }
         },

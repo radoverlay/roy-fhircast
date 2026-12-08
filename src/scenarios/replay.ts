@@ -23,6 +23,7 @@ function action(intent: Intent) {
     succeed: "do what Roy sent, and answer that it is done",
     stall: "leave what Roy sent unanswered",
     reload: "reload",
+    "lose-socket": "lose its socket where the hub does not see it",
   }[intent.do];
 }
 

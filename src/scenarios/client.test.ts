@@ -111,6 +111,8 @@ function clientWindow(hub: Hub, keyStore: KeyStore, fetch: Fetch) {
         await until(() => !hub.subscriber, "the hub did not see the page's socket close");
       }
       load();
+    } else if (intent.do === "lose-socket") {
+      (await page()).socket.lose();
     } else if (intent.do === "open") {
       const opened = (await link()).openReport(cases[intent.case]?.facts ?? Object());
       // The wire shows what became of it.
