@@ -105,14 +105,6 @@ A runner that plays the subscriber fails when a frame from the hub is left over 
 When the subscriber closes the socket, the hub has seen it close before the next step.
 A runner that plays the subscriber waits for the closing handshake to be sure of that.
 
-### A second subscriber
-
-A step with `"connection": "second"` takes place on the connection of a second subscriber: its request, the answer to it, its socket, or a frame on that socket in either direction.
-Every other step belongs to the first subscriber.
-The variables are shared, so the second subscriber captures its token and its socket address under names of its own.
-Its pairing and session set `secret`, `clientNonce` and `hubNonce` anew, so the first subscriber starts no session after that.
-Only scenarios for a hub have such steps.
-
 ### Intents
 
 A subscriber step may carry `intent`, which says what the page does at that step.
@@ -168,12 +160,12 @@ They occur only in scenarios that do not list `hub`, where they make the stand-i
 `sees` is how an update ended for Roy, by the rules in [confirming a status change](../spec/protocol.md#confirming-a-status-change).
 `event` is the `id` of the update.
 
-| `sees`        | Meaning                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| `confirmed`   | A draft got any 2xx. A status change got a 200, or a close that names the status event.       |
-| `failed`      | The update got an error status or a `syncerror`, or every subscriber answered a status change |
-|               | with 202. `reason` is matched against the reason given.                                       |
-| `unconfirmed` | Nothing came within the hub's time for an answer, or the report closed without the change.    |
+| `sees`        | Meaning                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------- |
+| `confirmed`   | A draft got any 2xx. A status change got a 200, or a close that names the status event.     |
+| `failed`      | The update got an error status or a `syncerror`, or the subscriber answered a status change |
+|               | with 202. `reason` is matched against the reason given.                                     |
+| `unconfirmed` | Nothing came within the hub's time for an answer, or the report closed without the change.  |
 
 ## Patterns
 
@@ -297,6 +289,6 @@ A scenario with `ignore-pairing` takes as long as `--pairing-timeout`.
 | `07`  | A socket that drops while a draft is stored, and while a sign is performed.                       |
 |       | A reload of the page, a token that expired, and a restart of Roy.                                 |
 | `08`  | A close for a report that is not open, and an update that a subscriber publishes.                 |
-|       | An update for a report that the subscriber does not have open, and a second subscriber.           |
+|       | An update for a report that the subscriber does not have open.                                    |
 | `09`  | An unknown event name and an unknown frame, from either side, and requests that the hub refuses.  |
 | `10`  | A close from the page while Roy has unsent edits.                                                 |

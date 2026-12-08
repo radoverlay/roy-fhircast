@@ -59,11 +59,7 @@ export type SeesStep = {
 };
 
 /** A step as a scenario file holds it. */
-export type StepBody = {
-  intent?: Intent;
-  /** The step takes place on the connection of a second subscriber. */
-  connection?: "second";
-} & (
+export type StepBody = { intent?: Intent } & (
   | { actor: "subscriber"; request: RequestSpec }
   | { actor: "hub"; response: ResponseSpec }
   | { actor: "subscriber"; socket: "open"; url: Pattern }

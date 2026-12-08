@@ -6,34 +6,26 @@ import { createQueue, Divergence, sleep, type Waits, type Wire, within } from ".
 /** Parses a frame, and gives a frame that is not JSON as its text. */
 export const parseData = (data: string) => parseJson(data) ?? data;
 
-/** What the runner holds for one subscriber. */
-const connect = () => ({
-  pending: undefined as Promise<Response> | undefined,
-  socket: undefined as WebSocket | undefined,
-  frames: createQueue<{ data: unknown }>(),
-  closes: createQueue<true>(),
-});
-
 /**
  * Plays the subscriber's steps on the raw wire against a hub, and checks the hub's steps.
  * The hub must allow `bindings.origin`.
  */
 export function playSubscriber(hub: { origin: string }, bindings: Bindings, waits: Waits): Wire {
-  const connections = { first: connect(), second: connect() };
-  let on = connections.first;
+  const on = {
+    pending: undefined as Promise<Response> | undefined,
+    socket: undefined as WebSocket | undefined,
+    frames: createQueue<{ data: unknown }>(),
+    closes: createQueue<true>(),
+  };
 
   /** Every frame so far must have been a step, on the socket that it arrived on. */
   function nothingLeft() {
-    if (Object.values(connections).some(({ frames }) => frames.items.length)) {
+    if (on.frames.items.length) {
       throw new Divergence("the hub sent a frame that the scenario does not have");
     }
   }
 
   return {
-    use(connection) {
-      on = connections[connection];
-    },
-
     async request({ method, path, bearer, origin = bindings.origin, json, form }) {
       const body =
         form === undefined
@@ -109,7 +101,7 @@ export function playSubscriber(hub: { origin: string }, bindings: Bindings, wait
 
     async finish() {
       await sleep(waits.quietMs);
-      for (const { socket } of Object.values(connections)) socket?.close();
+      on.socket?.close();
       nothingLeft();
     },
   };

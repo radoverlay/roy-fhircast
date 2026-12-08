@@ -23,10 +23,6 @@
   },
   "$defs": {
     "pattern": { "description": "Any JSON, in which an object with a $ key is a matcher." },
-    "connection": {
-      "description": "The step takes place on the connection of a second subscriber.",
-      "const": "second"
-    },
     "intent": {
       "description": "What the page does at this step.",
       "oneOf": [
@@ -59,7 +55,6 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "const": "subscriber" },
-            "connection": { "$ref": "#/$defs/connection" },
             "intent": { "$ref": "#/$defs/intent" },
             "request": {
               "type": "object",
@@ -83,7 +78,6 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "const": "hub" },
-            "connection": { "$ref": "#/$defs/connection" },
             "response": {
               "type": "object",
               "required": ["status"],
@@ -102,7 +96,6 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "const": "subscriber" },
-            "connection": { "$ref": "#/$defs/connection" },
             "socket": { "const": "open" },
             "url": { "$ref": "#/$defs/pattern" }
           }
@@ -114,7 +107,6 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "enum": ["hub", "subscriber"] },
-            "connection": { "$ref": "#/$defs/connection" },
             "intent": { "$ref": "#/$defs/intent" },
             "socket": { "const": "closed" }
           }
@@ -126,7 +118,6 @@
           "additionalProperties": false,
           "properties": {
             "actor": { "enum": ["hub", "subscriber"] },
-            "connection": { "$ref": "#/$defs/connection" },
             "intent": { "$ref": "#/$defs/intent" },
             "frame": { "$ref": "#/$defs/pattern" }
           }
