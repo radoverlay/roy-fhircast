@@ -113,12 +113,9 @@ link.onReportStatus(async (action, meta) => {
   else render();
 });
 
-link.onSyncError((error) => warn(error.diagnostics ?? "Roy reported a problem."));
-
 function show(name: string | undefined) {
   onScreen = name === undefined ? undefined : cases[name]?.facts;
   location.hash = onScreen && name ? name : "";
-  // A sync error is often no more than another tab that closed, so it does not stay for long.
   element("warning").hidden = true;
   render();
 }

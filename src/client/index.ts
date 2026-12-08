@@ -1,7 +1,7 @@
 // The browser client: what a subscriber's page imports to speak the protocol in spec/protocol.md.
 
 export type { Case, CaseFact, PatientFacts, ReportFacts, StudyFacts } from "../fhir/build.ts";
-export type { SyncError } from "../fhir/events.ts";
+
 export type { ReportStatus } from "../fhir/types.ts";
 export type { LogEntry } from "../protocol/log.ts";
 export type { App, User } from "../protocol/messages.ts";

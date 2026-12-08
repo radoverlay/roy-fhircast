@@ -12,7 +12,7 @@ The client is experimental, and its interface may change with any commit.
 - [Performing a status change](#performing-a-status-change)
 - [Reload](#reload)
 - [Several tabs](#several-tabs)
-- [Sync errors and the log](#sync-errors-and-the-log)
+- [The log](#the-log)
 - [Allowed origins](#allowed-origins)
 - [Testing without Roy Desktop](#testing-without-roy-desktop)
 - [Versions and stability](#versions-and-stability)
@@ -126,7 +126,7 @@ Roy keeps the report it has open.
 | `onState`     | None                     | Called with each new [state](#states), starting with `connecting`.                                               |
 | `interactive` | `true`                   | Whether this first attempt comes from a click.                                                                   |
 | `onReport`    | None                     | Called when [`link.report`](#the-open-report) becomes another report, or none.                                   |
-| `log`         | None                     | Receives what the client does, as [the log](#sync-errors-and-the-log) describes.                                 |
+| `log`         | None                     | Receives what the client does, as [the log](#the-log) describes.                                                 |
 | `hub`         | `http://127.0.0.1:44769` | The hub's address. Set it when the stand-in runs on another port.                                                |
 | `origin`      | `location.origin`        | The page's origin, as the browser sends it. The session proofs cover it.                                         |
 | `keyStore`    | `indexedDbKeyStore()`    | Where the pairing is kept. `memoryKeyStore()` keeps it for as long as the page lives.                            |
@@ -316,7 +316,7 @@ A handler that never settles holds up every update behind it for as long as the 
 Roy waits 10 seconds for an answer.
 After that it takes the draft as not confirmed, while the handler runs on, and a late success of a draft changes nothing for Roy.
 
-`onReportText`, `onReportStatus` and `onSyncError` each set one handler, which replaces an earlier one.
+`onReportText` and `onReportStatus` each set one handler, which replaces an earlier one.
 Each returns a function that removes the handler again, for a component that goes away.
 
 ## Performing a status change
@@ -469,24 +469,11 @@ Roy has one report open at a time.
 - A tab that does not have the report open answers Roy's updates as received only, which fails nothing.
 - When a tab closes the report that another tab also has open, the other tab's link lets go as well.
 
-When one tab reloads or closes, the other tabs receive a [sync error](#sync-errors-and-the-log) that says a socket was lost.
-That is expected, so do not show every sync error as an alarm.
-
 This design is the part we are least sure of, and [the README](../README.md#feedback) asks for views on it.
 
 A machine that several people are signed in to at once supports one running Roy at a time, whatever the number of tabs, as [hub address](../spec/protocol.md#hub-address) explains.
 
-## Sync errors and the log
-
-```ts
-link.onSyncError((error) => {
-  console.warn("Roy:", error.diagnostics, error.eventName, error.subscriber);
-});
-```
-
-A `syncerror` says that another participant on the topic refused or failed, or lost its connection.
-It carries `diagnostics`, a short reason for a person, and `eventId`, `eventName` and `subscriber` when they are known.
-`subscriber` is the `app.name` that the failing subscriber paired with, which for another tab is the page's own name.
+## The log
 
 Pass `log` to `connect` to follow what the client does, as in `log: (entry) => console.debug("roy", entry)`.
 An entry is `{ what, name, id, status }`, with event names, ids and statuses, and never the contents of a message.

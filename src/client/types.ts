@@ -1,5 +1,5 @@
 import type { Case } from "../fhir/build.ts";
-import type { SyncError } from "../fhir/events.ts";
+
 import type { ReportStatus } from "../fhir/types.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { App, User } from "../protocol/messages.ts";
@@ -200,10 +200,4 @@ export type Link = {
    * Without a handler the client answers a status change with an error.
    */
   onReportStatus(handler: ReportStatusHandler): () => void;
-  /**
-   * Sets the handler for a `syncerror`, which says that another participant on the topic
-   * refused or failed, or lost its connection, and gives a function that removes it.
-   * It carries a short reason for a person, and names the event and the subscriber if known.
-   */
-  onSyncError(handler: (error: SyncError) => void): () => void;
 };

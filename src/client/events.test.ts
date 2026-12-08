@@ -1,12 +1,6 @@
 import { expect, test } from "vitest";
 import { buildCase } from "../fhir/build.ts";
-import {
-  buildEvent,
-  openContext,
-  type SyncError,
-  syncErrorContext,
-  updateContext,
-} from "../fhir/events.ts";
+import { buildEvent, openContext, syncErrorContext, updateContext } from "../fhir/events.ts";
 import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
@@ -23,18 +17,15 @@ function event(name: string, context: ContextEntry[] = []) {
   return { ...made, event: { ...made.event, "hub.event": name } };
 }
 
-test("a syncerror reaches the page, and is answered", async () => {
+test("a syncerror is answered", async () => {
   const hub = await start();
-  const { link } = await client();
-  const errors: SyncError[] = [];
-  link.onSyncError((error) => void errors.push(error));
+  await client();
   const observed = watch(hub);
 
   const session = await startSession(hub, await pair(hub));
   const context = syncErrorContext({ diagnostics: "The report could not be stored." });
   await publish(hub, session, buildEvent(hub.topic, EVENTS.syncError, context));
   expect(await observed.next("answer")).toMatchObject({ eventName: EVENTS.syncError, status: 200 });
-  expect(errors).toEqual([{ diagnostics: "The report could not be stored." }]);
 });
 
 test("an open or a close that the link did not publish is only received", async () => {
@@ -82,13 +73,10 @@ test("an event with a name the client does not know is answered as received", as
 
 test("event names compare without regard to case", async () => {
   await start();
-  const { link, socket } = await client();
-  const errors: SyncError[] = [];
-  link.onSyncError((error) => void errors.push(error));
+  const { socket } = await client();
   const shouted = event("SYNCERROR", syncErrorContext({ diagnostics: "Example." }));
   socket.deliver(shouted);
   expect(socket.sent).toEqual([{ id: shouted.id, status: 200 }]);
-  expect(errors).toEqual([{ diagnostics: "Example." }]);
 });
 
 test("an update the client cannot read is answered with an error", async () => {

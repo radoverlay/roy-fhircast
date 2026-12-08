@@ -1,11 +1,5 @@
 import { buildCase, type Case, type CaseResources } from "../fhir/build.ts";
-import {
-  closeContext,
-  openContext,
-  parseSyncError,
-  parseUpdate,
-  type SyncError,
-} from "../fhir/events.ts";
+import { closeContext, openContext, parseUpdate } from "../fhir/events.ts";
 import { encodeReportText } from "../fhir/text.ts";
 import type { Resource } from "../fhir/types.ts";
 
@@ -152,7 +146,6 @@ export function createReports(connection: Connection) {
   const handlers = {
     text: slot<ReportTextHandler>(),
     status: slot<ReportStatusHandler>(),
-    syncError: slot<(error: SyncError) => void>(),
   };
   /** Updates are handled one at a time, in the order they arrived. */
   let queue = Promise.resolve();
@@ -453,11 +446,9 @@ export function createReports(connection: Connection) {
             .then(() => update(event, answer))
             .catch((error: unknown) => log({ what: "update failed", name: errorName(error) }));
           return;
-        case EVENTS.syncError: {
-          const error = parseSyncError(event);
-          if (error) handlers.syncError.get()?.(error);
+        // Nobody but this subscriber has cause to send one, so there is nothing to tell the page.
+        case EVENTS.syncError:
           return answer(200);
-        }
         // Received only: an event from another subscriber, or one this client does not know.
         default:
           return answer(202);

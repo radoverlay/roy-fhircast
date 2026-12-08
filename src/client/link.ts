@@ -425,7 +425,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     closeReport: () => reports.close(),
     onReportText: reports.handlers.text.set,
     onReportStatus: reports.handlers.status.set,
-    onSyncError: reports.handlers.syncError.set,
+
     async forgetPairing() {
       halt({ status: "pairing-needed", reason: "not-paired" });
       unrecognized = undefined;
