@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Oxlint's correctness, suspicious, and perf categories run in full.
+  // Rules from the other categories are added one by one where they catch bugs or record a decision.
+  "plugins": ["eslint", "typescript", "unicorn", "import", "vitest", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error",
+    // Only oxlint-disable comments suppress, so there is one suppression style.
+    "respectEslintDisableDirectives": false
+  },
+  "rules": {
+    "typescript/no-misused-promises": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { "considerDefaultExhaustiveForUnions": true }
+    ],
+    // Bans @ts-ignore and @ts-nocheck outright; @ts-expect-error needs a description.
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-ignore": true,
+        "ts-expect-error": "allow-with-description",
+        "ts-nocheck": true,
+        "ts-check": false,
+        "minimumDescriptionLength": 3
+      }
+    ],
+    "typescript/consistent-type-imports": [
+      "error",
+      { "fixStyle": "inline-type-imports", "disallowTypeAnnotations": false }
+    ],
+    "typescript/consistent-type-exports": "error",
+    "typescript/no-explicit-any": "error",
+    "import/no-commonjs": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-var": "error",
+    "prefer-const": "error",
+    "vitest/no-identical-title": "error"
+  }
+}

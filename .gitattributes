@@ -1,0 +1,2 @@
+# Check out LF everywhere, regardless of core.autocrlf (Git for Windows and CI runners default to CRLF)
+* text=auto eol=lf

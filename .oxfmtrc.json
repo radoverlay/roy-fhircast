@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  // The license keeps its canonical text.
+  "ignorePatterns": ["LICENSE.md"]
+}

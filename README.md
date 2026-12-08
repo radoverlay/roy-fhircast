@@ -31,6 +31,18 @@ Planned contents:
 - test scenarios that define the expected exchanges
 - a minimal example page
 
+## Development
+
+Requires Node 26 or later and [pnpm](https://pnpm.io/).
+
+```sh
+pnpm install        # also installs the Git hooks
+pnpm run check      # format check and lint
+pnpm run format     # format in place
+pnpm run typecheck
+pnpm run test
+```
+
 ## License
 
 This repository is released under a [Blue Oak Model License 1.0.0](LICENSE.md).
