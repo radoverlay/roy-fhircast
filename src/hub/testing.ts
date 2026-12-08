@@ -1,16 +1,21 @@
 // Helpers for tests that speak raw HTTP and WebSocket to a hub, as a subscriber would.
 
-import { PATHS, PROTOCOL_VERSION } from "../protocol/constants.ts";
+import { WebSocket } from "ws";
+import { EVENTS, PATHS, PROTOCOL_VERSION } from "../protocol/constants.ts";
 import type {
   App,
+  EventEnvelope,
   PairRequest,
   PairResponse,
   SessionConfirmRequest,
   SessionConfirmResponse,
   SessionRequest,
   SessionResponse,
+  SubscribeRequest,
+  SubscribeResponse,
   User,
 } from "../protocol/messages.ts";
+import { type Frame, parseFrame } from "../protocol/parse.ts";
 import { clientProof, importSecret, randomToken, verifyHubProof } from "../protocol/proof.ts";
 
 /** The origin that requests carry unless a test names another. */
@@ -101,3 +106,90 @@ export async function startSession(
   });
   return answer(confirmed);
 }
+
+/** Opens a socket to the hub, and collects the frames that arrive on it. */
+export function openSocket(endpoint: string, origin = ORIGIN) {
+  const socket = new WebSocket(endpoint, { origin });
+  const frames: Frame[] = [];
+  const waiting: ((frame: Frame) => void)[] = [];
+  socket.on("message", (data: Buffer) => {
+    const frame = parseFrame(data.toString());
+    if (!frame) return;
+    const waiter = waiting.shift();
+    if (waiter) waiter(frame);
+    else frames.push(frame);
+  });
+  const opened = new Promise<void>((resolve, reject) => {
+    socket.on("open", resolve);
+    socket.on("error", reject);
+  });
+  const closed = new Promise<void>((resolve) => {
+    socket.on("close", () => resolve());
+  });
+
+  /** The next frame, in order of arrival, waiting for it if need be. */
+  function next(): Promise<Frame> {
+    const frame = frames.shift();
+    return frame ? Promise.resolve(frame) : new Promise((resolve) => waiting.push(resolve));
+  }
+
+  return {
+    socket,
+    /** Rejects when the hub refuses the socket. */
+    opened,
+    closed,
+    next,
+    /** Frames that arrived and were not taken with `next`. */
+    frames,
+
+    /** The next frame, which must be an event. */
+    async event(): Promise<EventEnvelope> {
+      const frame = await next();
+      if (frame.kind !== "event") throw new Error(`Expected an event, not a ${frame.kind} frame.`);
+      return frame.frame;
+    },
+
+    answer(id: string, status: number | string = 200, message?: string) {
+      socket.send(JSON.stringify({ id, status, ...(message && { message }) }));
+    },
+
+    close() {
+      socket.close();
+      return closed;
+    },
+  };
+}
+
+type SubscribeOptions = { origin?: string; events?: string };
+
+/** Subscribes, opens the socket and takes the confirmation frame from it. */
+export async function subscribe(
+  hub: Target,
+  session: Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "access_token">,
+  { origin, events = Object.values(EVENTS).join(",") }: SubscribeOptions = {},
+) {
+  const response = await request(hub, session["hub.url"], {
+    origin,
+    token: session.access_token,
+    form: {
+      "hub.channel.type": "websocket",
+      "hub.mode": "subscribe",
+      "hub.topic": session["hub.topic"],
+      "hub.events": events,
+    } satisfies SubscribeRequest,
+  });
+  const body = await answer<SubscribeResponse>(response);
+  const socket = openSocket(body["hub.channel.endpoint"], origin);
+  const confirmation = await socket.next();
+  if (confirmation.kind !== "confirmation") throw new Error("The first frame must confirm.");
+  return { ...socket, endpoint: body["hub.channel.endpoint"], confirmation: confirmation.frame };
+}
+
+/** Pairs, starts a session and subscribes: a connected subscriber. */
+export async function connect(hub: Target, options: PairOptions & SubscribeOptions = {}) {
+  const pairing = await pair(hub, options);
+  const session = await startSession(hub, pairing, options);
+  return { pairing, session, ...(await subscribe(hub, session, options)) };
+}
+
+export type TestSubscriber = Awaited<ReturnType<typeof connect>>;

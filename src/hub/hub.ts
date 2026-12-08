@@ -1,13 +1,15 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
-import { EVENTS, PATHS } from "../protocol/constants.ts";
+import { WebSocketServer } from "ws";
+import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
 import type { App, Configuration, User } from "../protocol/messages.ts";
 import { originAllowed, parseJson, type Reply, send } from "./http.ts";
 import { createPairingStore } from "./pairings.ts";
-import { createSessions, type PairingPolicy } from "./sessions.ts";
+import { createSessions, type PairingPolicy, type Session } from "./sessions.ts";
+import { createSubscribers } from "./subscribers.ts";
 import { createTopic } from "./topic.ts";
-import type { LogEntry } from "./types.ts";
+import type { HubEvent, LogEntry } from "./types.ts";
 
 export type HubOptions = {
   /** Defaults to 44769. Pass 0 for any free port. */
@@ -23,6 +25,8 @@ export type HubOptions = {
   /** Who is signed in on the Roy side. */
   user?: User;
   app?: App;
+  /** How long the hub waits for the answer to an event. Defaults to 10 seconds. */
+  answerTimeoutMs?: number;
   /** Defaults to one hour. */
   tokenLifetimeSeconds?: number;
   /** Receives event names, ids and statuses, never message contents. */
@@ -33,6 +37,7 @@ export type Hub = Awaited<ReturnType<typeof startHub>>;
 
 const DEFAULT_PORT = 44769;
 const HUB_PATH = "/hub";
+const SOCKET_PATH = `${HUB_PATH}/ws/`;
 
 const CONFIGURATION: Configuration = {
   eventsSupported: Object.values(EVENTS),
@@ -54,6 +59,11 @@ export async function startHub(options: HubOptions = {}) {
   let port = options.port ?? DEFAULT_PORT;
   const origin = () => `http://127.0.0.1:${port}`;
 
+  const listeners = new Set<(event: HubEvent) => void>();
+  const emit = (event: HubEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+
   const topic = createTopic();
   const sessions = createSessions({
     pairings: createPairingStore(options.pairingsFile),
@@ -62,6 +72,46 @@ export async function startHub(options: HubOptions = {}) {
     tokenLifetimeSeconds: options.tokenLifetimeSeconds ?? 3600,
     describe: () => ({ "hub.url": origin() + HUB_PATH, "hub.topic": topic.id, user, app }),
   });
+
+  const subscribers = createSubscribers({
+    answerTimeoutMs: options.answerTimeoutMs ?? ANSWER_TIMEOUT_MS,
+    topicId: () => topic.id,
+    log,
+    emit,
+    onAnswer: () => {},
+  });
+
+  function subscribe(session: Session, form: URLSearchParams): Reply {
+    const events = form.get("hub.events");
+    if (
+      form.get("hub.channel.type") !== "websocket" ||
+      form.get("hub.mode") !== "subscribe" ||
+      form.get("hub.topic") !== topic.id ||
+      !events
+    ) {
+      return { status: 400 };
+    }
+    const id = subscribers.reserve({
+      info: { name: session.client.name, user: session.user },
+      events,
+    });
+    const endpoint = `ws://127.0.0.1:${port}${SOCKET_PATH}${id}`;
+    return { status: 202, body: { "hub.channel.endpoint": endpoint } };
+  }
+
+  /** The requests under `hub.url` that carry a token. */
+  async function routeHub(request: IncomingMessage, path: string): Promise<Reply> {
+    const session = sessions.authorize(request.headers.authorization);
+    if (!session) return { status: 401 };
+    const contentType = request.headers["content-type"] ?? "";
+    if (request.method === "POST" && path === HUB_PATH) {
+      if (contentType.startsWith("application/x-www-form-urlencoded")) {
+        return subscribe(session, new URLSearchParams(await text(request)));
+      }
+      return { status: 400 };
+    }
+    return { status: 404 };
+  }
 
   async function route(request: IncomingMessage, path: string, from: string): Promise<Reply> {
     const json = async () => parseJson(await text(request));
@@ -75,22 +125,30 @@ export async function startHub(options: HubOptions = {}) {
       case `POST ${PATHS.sessionConfirm}`:
         return sessions.confirm(from, await json());
       default:
-        return { status: 404 };
+        return path === HUB_PATH || path.startsWith(`${HUB_PATH}/`)
+          ? routeHub(request, path)
+          : { status: 404 };
     }
   }
 
+  const pathOf = (request: IncomingMessage) => new URL(request.url ?? "/", origin());
+
+  // The Host check stops DNS rebinding, and the Origin check stops other websites.
+  function allowedOrigin({ headers }: IncomingMessage) {
+    return headers.host === `127.0.0.1:${port}` && originAllowed(headers.origin, allowedOrigins)
+      ? headers.origin
+      : undefined;
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse) {
-    const { pathname } = new URL(request.url ?? "/", origin());
+    const { pathname } = pathOf(request);
     const finish = (reply: Reply) => {
       log({ what: "request", name: `${request.method} ${pathname}`, status: reply.status });
       send(response, reply);
       reply.after?.();
     };
-    // The Host check stops DNS rebinding, and the Origin check stops other websites.
-    const from = request.headers.origin;
-    if (request.headers.host !== `127.0.0.1:${port}` || !originAllowed(from, allowedOrigins)) {
-      return finish({ status: 403 });
-    }
+    const from = allowedOrigin(request);
+    if (!from) return finish({ status: 403 });
     response.setHeader("Access-Control-Allow-Origin", from);
     response.setHeader("Vary", "Origin");
     if (request.method === "OPTIONS") {
@@ -102,6 +160,22 @@ export async function startHub(options: HubOptions = {}) {
   }
 
   const server = createServer((request, response) => void handle(request, response));
+  const sockets = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (request, socket, head) => {
+    const { pathname } = pathOf(request);
+    const allowed = allowedOrigin(request) !== undefined;
+    const subscription =
+      allowed && pathname.startsWith(SOCKET_PATH)
+        ? subscribers.claim(pathname.slice(SOCKET_PATH.length))
+        : undefined;
+    if (!subscription) {
+      socket.end(`HTTP/1.1 ${allowed ? "404 Not Found" : "403 Forbidden"}\r\n\r\n`);
+      return;
+    }
+    sockets.handleUpgrade(request, socket, head, (webSocket) =>
+      subscribers.attach(webSocket, subscription, topic.report?.open),
+    );
+  });
   server.listen(port, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -116,8 +190,20 @@ export async function startHub(options: HubOptions = {}) {
     get topic() {
       return topic.id;
     },
+    /** The subscribers whose sockets are open. */
+    get subscribers() {
+      return subscribers.list();
+    },
+
+    /** Calls the listener with each observer event, until the returned function is called. */
+    observe(listener: (event: HubEvent) => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
 
     async close() {
+      if (!server.listening) return;
+      subscribers.end("The hub closed.");
       server.closeAllConnections();
       server.close();
       await once(server, "close");
