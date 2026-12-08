@@ -6,7 +6,7 @@ import {
 } from "../protocol/constants.ts";
 import type { ContextEntry, EventEnvelope, SyncErrorEntry } from "../protocol/messages.ts";
 import { contextEntries, isObject, knownEvent } from "../protocol/parse.ts";
-import { type Action, actionForStatus, statusForAction } from "../protocol/status.ts";
+import { ACTION_STATUS, type Action, actionForStatus } from "../protocol/status.ts";
 import { type CaseResources, reportCore } from "./build.ts";
 import { decodeReportText, encodeReportText } from "./text.ts";
 import type { Attachment, Bundle, DiagnosticReport, ReportStatus, Resource } from "./types.ts";
@@ -60,7 +60,7 @@ export type UpdateFacts = {
 export function updateContext({ reportId, patientId, action, text }: UpdateFacts): ContextEntry[] {
   const patient = { reference: `Patient/${patientId}` };
   const report: DiagnosticReport = {
-    ...reportCore(reportId, statusForAction(action), patient),
+    ...reportCore(reportId, ACTION_STATUS[action], patient),
     ...(text !== undefined && { presentedForm: [encodeReportText(text)] }),
   };
   const updates: Bundle<DiagnosticReport> = {

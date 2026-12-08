@@ -13,7 +13,7 @@ import { EVENTS, type EventName } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { ContextEntry, CurrentContext, EventEnvelope } from "../protocol/messages.ts";
 import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
-import { statusForAction } from "../protocol/status.ts";
+import { ACTION_STATUS } from "../protocol/status.ts";
 import { errorName, HubError } from "./session.ts";
 import type { ReportStatusHandler, ReportTextHandler } from "./types.ts";
 
@@ -289,7 +289,7 @@ export function createReports(connection: Connection) {
     // The page may have opened the same report again while the handler ran.
     for (const open of new Set([report, atHub, wanted])) {
       if (!open || idOf(open) !== reportId) continue;
-      open.resources.report.status = statusForAction(action);
+      open.resources.report.status = ACTION_STATUS[action];
       if (text !== undefined) open.resources.report.presentedForm = [encodeReportText(text)];
       if (action !== "draft") open.changedBy = event.id;
     }

@@ -2,6 +2,7 @@
 // Read it from the top: a fake backend, the link to Roy, then the page itself.
 
 import {
+  ACTION_STATUS,
   type Case,
   connect,
   Failure,
@@ -44,14 +45,6 @@ async function outcome(of: "save" | "sign") {
   if (mode === "fail") throw new Failure(chosen("reason"));
 }
 
-/** What each action leaves stored, as the status that the next open of the report carries. */
-const STORED_STATUS: Record<StatusAction, ReportStatus> = {
-  preliminary: "preliminary",
-  sign: "final",
-  addendum: "amended",
-  discard: "cancelled",
-};
-
 const backend = {
   reports: new Map<string, { status: ReportStatus; text?: string; savedAt: Date }>(),
   /** The status changes performed, by the id of the event that asked for each. */
@@ -59,7 +52,7 @@ const backend = {
 
   async saveDraft(reportId: string, text: string) {
     await outcome("save");
-    this.reports.set(reportId, { status: "partial", text, savedAt: new Date() });
+    this.reports.set(reportId, { status: ACTION_STATUS.draft, text, savedAt: new Date() });
   },
 
   async changeStatus(eventId: string, reportId: string, action: StatusAction, text?: string) {
@@ -69,7 +62,8 @@ const backend = {
     const at = new Date();
     this.changes.set(eventId, { reportId, action, at });
     this.reports.set(reportId, {
-      status: STORED_STATUS[action],
+      // The status that the next open of the report carries.
+      status: ACTION_STATUS[action],
       // A discard carries no text.
       text: text ?? this.reports.get(reportId)?.text,
       savedAt: at,

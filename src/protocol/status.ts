@@ -8,7 +8,6 @@ export const ACTION_STATUS = {
 } as const;
 
 export type Action = keyof typeof ACTION_STATUS;
-export type ActionStatus = (typeof ACTION_STATUS)[Action];
 
 /** A sign, preliminary sign, addendum or discard: every action but a draft. */
 export type StatusAction = Exclude<Action, "draft">;
@@ -21,10 +20,6 @@ const STATUS_ACTION = new Map<string, Action>([
   ["appended", "addendum"],
   ["cancelled", "discard"],
 ]);
-
-export function statusForAction(action: Action): ActionStatus {
-  return ACTION_STATUS[action];
-}
 
 /** Undefined for a status that carries no action, such as `registered`. */
 export function actionForStatus(status: string): Action | undefined {

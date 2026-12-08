@@ -5,7 +5,7 @@ export type { SyncError } from "../fhir/events.ts";
 export type { ReportStatus } from "../fhir/types.ts";
 export type { LogEntry } from "../protocol/log.ts";
 export type { App, User } from "../protocol/messages.ts";
-export type { StatusAction } from "../protocol/status.ts";
+export { ACTION_STATUS, type StatusAction } from "../protocol/status.ts";
 export { indexedDbKeyStore, type KeyStore, memoryKeyStore, type StoredPairing } from "./keys.ts";
 export { connect } from "./link.ts";
 export type { Fetch, LoopbackPermission } from "./loopback.ts";

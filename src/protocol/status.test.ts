@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ACTION_STATUS, actionForStatus, statusForAction } from "./status.ts";
+import { ACTION_STATUS, actionForStatus } from "./status.ts";
 
 test("each action maps to its status and back", () => {
   expect(ACTION_STATUS).toEqual({
@@ -9,7 +9,6 @@ test("each action maps to its status and back", () => {
     addendum: "amended",
     discard: "cancelled",
   });
-  expect(statusForAction("sign")).toBe("final");
   for (const [action, status] of Object.entries(ACTION_STATUS)) {
     expect(actionForStatus(status)).toBe(action);
   }
