@@ -67,7 +67,7 @@ export type StepBody = {
   | { actor: "subscriber"; request: RequestSpec }
   | { actor: "hub"; response: ResponseSpec }
   | { actor: "subscriber"; socket: "open"; url: Pattern }
-  | { actor: "hub"; socket: "closed" }
+  | { actor: "hub" | "subscriber"; socket: "closed" }
   | { actor: "hub" | "subscriber"; frame: Pattern }
   | { actor: "subscriber"; intent: Intent }
   | RoyStep

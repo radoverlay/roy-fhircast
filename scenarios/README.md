@@ -73,6 +73,7 @@ Each step has an `actor`, which is `subscriber`, `hub` or `roy`, and one thing t
 | `{ "actor": "hub", "response": { ... } }`                     | The hub answers the latest request.                              |
 | `{ "actor": "subscriber", "socket": "open", "url": pattern }` | The subscriber opens a WebSocket at this address.                |
 | `{ "actor": "hub", "socket": "closed" }`                      | The socket closes, and it was not the subscriber that closed it. |
+| `{ "actor": "subscriber", "socket": "closed" }`               | The subscriber closes the socket, as when its page goes away.    |
 | `{ "actor": "hub", "frame": pattern }`                        | The hub sends this frame on the socket.                          |
 | `{ "actor": "subscriber", "frame": pattern }`                 | The subscriber sends this frame on the socket.                   |
 | `{ "actor": "subscriber", "intent": { ... } }`                | The page does something that puts nothing on the wire.           |
@@ -101,7 +102,8 @@ The same holds for the subscriber's frames when a subscriber is under test.
 Frames in one direction are not ordered against frames in the other, or against requests, beyond what the protocol itself forces.
 
 A runner that plays the subscriber fails when a frame from the hub is left over that no step has, also at the moment it opens the socket again.
-When a step opens the socket again, the earlier socket is closed first, and the hub has seen it close.
+When the subscriber closes the socket, the hub has seen it close before the next step.
+A runner that plays the subscriber waits for the closing handshake to be sure of that.
 
 ### A second subscriber
 
@@ -128,6 +130,7 @@ A runner that drives a page performs the intent, and then expects the rest of th
 | `{ "do": "refuse", "message": text }` | Refuses the update, with this reason.                                                   |
 | `{ "do": "stall" }`                   | Does not finish the update yet. A later step may still end it.                          |
 | `{ "do": "reload" }`                  | Reloads: the page goes away without a close, and connects again with what a tab keeps.  |
+|                                       | The step is the one where its socket closes.                                            |
 
 The page begins to handle an update when it arrives, and ends it at the step with the intent.
 That is how a scenario says that a second draft arrives while the first is still being stored.

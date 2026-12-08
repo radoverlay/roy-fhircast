@@ -78,13 +78,6 @@ export function playSubscriber(hub: { origin: string }, bindings: Bindings, wait
 
     async socketOpens(url) {
       if (on.frames.items.length) nothingLeft();
-      // A page that opens a socket again has lost the one before, or was reloaded. The hub
-      // must see the old socket gone first, as it would when a page goes away.
-      if (on.socket && on.socket.readyState !== WebSocket.CLOSED) {
-        const gone = on.closes;
-        on.socket.close();
-        await gone.take(waits.timeoutMs);
-      }
       const [arriving, closing] = [createQueue<{ data: unknown }>(), createQueue<true>()];
       on.frames = arriving;
       on.closes = closing;
@@ -97,9 +90,11 @@ export function playSubscriber(hub: { origin: string }, bindings: Bindings, wait
       on.socket.on("error", () => {});
     },
 
-    async socketCloses() {
+    async socketCloses(by) {
+      // Once the closing handshake is through, the hub has seen the socket go.
+      if (by === "subscriber") on.socket?.close();
       if (!(await on.closes.take(waits.timeoutMs))) {
-        throw new Divergence("the hub did not close the socket");
+        throw new Divergence("the socket did not close");
       }
     },
 

@@ -108,13 +108,14 @@
           }
         },
         {
-          "description": "The hub's side of the WebSocket closes.",
+          "description": "The WebSocket closes: the hub ends it, or the subscriber does.",
           "type": "object",
           "required": ["actor", "socket"],
           "additionalProperties": false,
           "properties": {
-            "actor": { "const": "hub" },
+            "actor": { "enum": ["hub", "subscriber"] },
             "connection": { "$ref": "#/$defs/connection" },
+            "intent": { "$ref": "#/$defs/intent" },
             "socket": { "const": "closed" }
           }
         },

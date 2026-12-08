@@ -64,8 +64,10 @@ function clientPage(hub: Hub) {
       }
       load();
     } else if (intent.do === "reload") {
-      // The page goes away without a close, and comes back with nothing but its storage.
+      // The page goes away without a close, and comes back with nothing but its storage, once
+      // the hub has seen its socket go.
       (await link()).disconnect();
+      await expect.poll(() => hub.subscribers, POLL).toEqual([]);
       load();
     } else if (intent.do === "open") {
       const opened = (await link()).openReport(cases[intent.case]?.facts ?? Object());

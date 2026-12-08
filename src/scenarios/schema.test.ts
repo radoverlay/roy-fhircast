@@ -14,6 +14,7 @@ test("a step of each kind follows the schema", () => {
     { actor: "hub", response: { status: 200, json: { any: ["thing"] } } },
     { actor: "subscriber", socket: "open", url: { $var: "endpoint" } },
     { actor: "hub", socket: "closed" },
+    { actor: "subscriber", intent: { do: "reload" }, socket: "closed" },
     { actor: "subscriber", intent: { do: "fail", message: "No." }, frame: { status: 500 } },
     { actor: "subscriber", intent: { do: "open", case: "one-study" } },
     { actor: "roy", action: "send-text", text: "Synthetic text.", refused: true },

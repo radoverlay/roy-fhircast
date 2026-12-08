@@ -27,7 +27,8 @@ export type Wire = {
   /** The hub's answer to the latest request. */
   response(response: ResponseSpec): Promise<void>;
   socketOpens(url: Pattern, lenient: boolean): Promise<void>;
-  socketCloses(): Promise<void>;
+  /** The hub ends the socket, or the subscriber does, as when its page goes away. */
+  socketCloses(by: "hub" | "subscriber"): Promise<void>;
   frame(actor: "hub" | "subscriber", frame: Pattern, lenient: boolean): Promise<void>;
   /** After the last step: nothing may be left that the scenario does not have. */
   finish(): Promise<void>;
@@ -60,7 +61,9 @@ export function run(scenario: Scenario, { wire, roy, page, lenientGiven = false 
     if ("response" in step) return wire.response(step.response);
     if ("frame" in step) return wire.frame(step.actor, step.frame, lenient);
     if ("socket" in step) {
-      return step.socket === "open" ? wire.socketOpens(step.url, lenient) : wire.socketCloses();
+      return step.socket === "open"
+        ? wire.socketOpens(step.url, lenient)
+        : wire.socketCloses(step.actor);
     }
     return undefined;
   }

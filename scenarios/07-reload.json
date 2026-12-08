@@ -5,6 +5,13 @@
   "steps": [
     {
       "actor": "subscriber",
+      "intent": {
+        "do": "reload"
+      },
+      "socket": "closed"
+    },
+    {
+      "actor": "subscriber",
       "request": {
         "method": "POST",
         "path": "/session",
@@ -16,9 +23,6 @@
             "$new": "clientNonce"
           }
         }
-      },
-      "intent": {
-        "do": "reload"
       }
     },
     {
