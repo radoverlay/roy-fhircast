@@ -205,10 +205,22 @@ export async function startHub(options: HubOptions = {}) {
       subscribers.attach(webSocket, subscription, topic.report?.open),
     );
   });
-  server.listen(port, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  if (address && typeof address !== "string") ({ port } = address);
+
+  async function listen() {
+    server.listen(port, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (address && typeof address !== "string") ({ port } = address);
+  }
+
+  async function unlisten() {
+    if (!server.listening) return;
+    server.closeAllConnections();
+    server.close();
+    await once(server, "close");
+  }
+
+  await listen();
 
   return {
     port,
@@ -244,12 +256,37 @@ export async function startHub(options: HubOptions = {}) {
       return () => void listeners.delete(listener);
     },
 
+    /** Failures to inject, for testing how a subscriber recovers. */
+    fail: {
+      /** Cuts every socket now, as a lost connection would. */
+      dropSockets: () => subscribers.drop(),
+      /** Cuts the sockets that receive the next event, right after it is sent and unanswered. */
+      dropOnNextEvent: () => subscribers.dropOnNextEvent(),
+      /** While offline the hub refuses connections, as when Roy is not running. */
+      async offline(on: boolean) {
+        if (!on) return server.listening ? undefined : listen();
+        subscribers.drop();
+        return unlisten();
+      },
+      /** While set, the session answer carries a `hubProof` that does not verify. */
+      wrongHubProof: (on: boolean) => sessions.setWrongHubProof(on),
+      /** Forgets one pairing, or all of them, so the next session answers 401. */
+      forgetPairing: (pairingId?: string) => sessions.forget(pairingId),
+      /** Every token stops working now. Open sockets stay. */
+      expireTokens: () => sessions.reset(),
+      /** Roy restarts: subscriptions end, and the next session has a new, empty topic. */
+      restart() {
+        subscribers.end("The Roy session ended.");
+        sessions.reset();
+        roy.reset();
+        topic.restart();
+        emit({ type: "report", report: undefined });
+      },
+    },
+
     async close() {
-      if (!server.listening) return;
       subscribers.end("The hub closed.");
-      server.closeAllConnections();
-      server.close();
-      await once(server, "close");
+      await unlisten();
     },
   };
 }
