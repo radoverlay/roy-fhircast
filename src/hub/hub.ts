@@ -4,7 +4,15 @@ import { WebSocketServer } from "ws";
 import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
 import type { App, Configuration, User } from "../protocol/messages.ts";
 import { parseFrame } from "../protocol/parse.ts";
-import { BodyTooLarge, originAllowed, parseJson, readBody, type Reply, send } from "./http.ts";
+import {
+  BodyTooLarge,
+  MAX_BODY_BYTES,
+  originAllowed,
+  parseJson,
+  readBody,
+  type Reply,
+  send,
+} from "./http.ts";
 import { createPairingStore } from "./pairings.ts";
 import { createRoy } from "./roy.ts";
 import { createSessions, type PairingPolicy, type Session } from "./sessions.ts";
@@ -212,7 +220,7 @@ export async function startHub(options: HubOptions = {}) {
     // A request that breaks off mid-body must not take the hub down.
     handle(request, response).catch(() => response.destroy());
   });
-  const sockets = new WebSocketServer({ noServer: true });
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES });
   server.on("upgrade", (request, socket, head) => {
     const pathname = pathOf(request);
     const allowed = allowedOrigin(request) !== undefined;

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { EVENTS, PATHS } from "../protocol/constants.ts";
 import type { SubscribeResponse } from "../protocol/messages.ts";
+import { MAX_BODY_BYTES } from "./http.ts";
 import { type Hub, type HubOptions, startHub } from "./hub.ts";
 import { answer, connect, openSocket, pair, request, startSession, subscribe } from "./testing.ts";
 import type { HubEvent } from "./types.ts";
@@ -91,6 +92,14 @@ test("a socket path that is not a valid URL is refused, and the hub lives on", a
   await start();
   await expect(openSocket(`ws://127.0.0.1:${hub.port}//`).opened).rejects.toThrow("404");
   expect((await request(hub, PATHS.configuration)).status).toBe(200);
+});
+
+test("a frame over 1 MiB closes the socket", async () => {
+  await start();
+  const subscriber = await connect(hub);
+  subscriber.socket.send("x".repeat(MAX_BODY_BYTES + 1));
+  await subscriber.closed;
+  await expect.poll(() => hub.subscribers).toEqual([]);
 });
 
 test("observers see subscribers connect and disconnect", async () => {
