@@ -1,5 +1,6 @@
 // Helpers for tests that run the client in Node against the stand-in hub.
 
+import { EventEmitter } from "node:events";
 import { afterEach, expect } from "vitest";
 import { WebSocket } from "ws";
 import type { Case } from "../fhir/build.ts";
@@ -38,11 +39,15 @@ export function browserFetch(origin = ORIGIN): BrowserFetch {
  * A `WebSocket` that sends the `Origin` header a browser would send, and a view of its frames.
  * With `holdCloses` the client is not told that a socket closed until `tellCloses` is called,
  * as a browser notices late that a connection was cut without a word.
+ * The other way round, `keepOpen` and `lose` leave the hub with a socket that the client has
+ * given up, until `endKept`, as a hub notices late too.
  */
 function browserWebSocket(holdCloses: boolean, origin = ORIGIN) {
   const sockets: WebSocket[] = [];
   const sent: unknown[] = [];
   const held: (() => void)[] = [];
+  const kept: (() => void)[] = [];
+  let keeping = false;
   let closed = 0;
   return {
     /** Every frame the client sent, parsed. */
@@ -54,6 +59,21 @@ function browserWebSocket(holdCloses: boolean, origin = ORIGIN) {
     /** Tells the client of the closes that were held back. */
     tellCloses() {
       for (const tell of held.splice(0)) tell();
+    },
+    /** From now on a socket that the client closes stays open at the hub. */
+    keepOpen() {
+      keeping = true;
+    },
+    /** Tells the client that its latest socket closed, while the hub still holds it. */
+    lose() {
+      keeping = true;
+      const socket = sockets.at(-1);
+      if (socket) EventEmitter.prototype.emit.call(socket, "close", 1006, Buffer.alloc(0));
+    },
+    /** Closes the sockets that were kept open, so that the hub sees them go. */
+    endKept() {
+      keeping = false;
+      for (const end of kept.splice(0)) end();
     },
     /** Hands the client a frame, as if the hub had sent it on the latest socket. */
     deliver(frame: unknown) {
@@ -74,6 +94,11 @@ function browserWebSocket(holdCloses: boolean, origin = ORIGIN) {
         if (!holdCloses) return super.emit(name, ...args);
         held.push(() => super.emit(name, ...args));
         return true;
+      }
+
+      override close() {
+        if (keeping) kept.push(() => super.close());
+        else super.close();
       }
 
       override send(data: string) {
@@ -159,7 +184,11 @@ export function useHub() {
   const clients: TestClient[] = [];
 
   afterEach(async () => {
-    for (const { link } of clients.splice(0)) link.disconnect();
+    for (const { link, socket } of clients.splice(0)) {
+      link.disconnect();
+      // A socket that a test kept open would keep the hub from closing.
+      socket.endKept();
+    }
     await hub?.close();
   });
 
