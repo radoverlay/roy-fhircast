@@ -412,8 +412,9 @@ The client keeps the id of its open event in the tab's `sessionStorage`, and tak
 The report then carries the status and the text of the first open, which may be older than what the backend has stored, so the call on load is the better choice.
 With no case on screen after a reload, call `closeReport()` from `onReport`, as the sample under [the open report](#the-open-report) does.
 
-The client takes back only the open event that this tab published.
-Two things follow.
+The client takes back only the open event that this tab published, and it reads that id once, when `connect` is called.
+So a second link in the same tab, as in a frame of the same origin, does not take the report that the first one opens.
+Two more things follow.
 "Duplicate tab" copies `sessionStorage`, so the copy takes the report back too, and both tabs then have it open.
 A page in a sandboxed frame has no `sessionStorage`, and finds nothing after a reload.
 

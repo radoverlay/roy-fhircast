@@ -26,7 +26,7 @@ Know these limits before you start:
 
 - Nothing here is stable: there are no releases, no package and no version numbers, and any part may change with any commit.
 - The hub in Roy Desktop is not released yet, so a subscriber can only be developed against the stand-in hub in this repository.
-- The client and the example page have been tried in one setup: Chrome on Windows, from a page served at `http://localhost`.
+- The client and the example page have been tried in one setup: Chrome on Windows, from a page served at `http://localhost` or `http://127.0.0.1`.
 - A public HTTPS page, the browser's permission prompt that applies to it, and every other browser are untried.
 - Safari blocks a secure page from reaching the hub, and is not supported.
 - The stand-in hub, the example and the tests need Node 26 or later, while the client itself runs in the browser.
