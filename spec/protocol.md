@@ -286,8 +286,19 @@ The client takes named arguments for the known facts and writes each to its stan
 | Report id                     | `DiagnosticReport.id` and `DiagnosticReport.identifier`                               |
 
 Any other fact goes as a label and value pair.
-Each pair is one extension on the report, holding a `label` and a `value` string.
-The extension's URL is not yet assigned.
+Each pair is one extension on the `DiagnosticReport`, with the URL `https://radoverlay.com/fhir/StructureDefinition/case-fact`.
+It holds two nested extensions, `label` and `value`, each a `valueString`.
+
+```json
+{
+  "url": "https://radoverlay.com/fhir/StructureDefinition/case-fact",
+  "extension": [
+    { "url": "label", "valueString": "Referring physician" },
+    { "url": "value", "valueString": "Dr. Example" }
+  ]
+}
+```
+
 Receivers ignore extensions they do not know, as FHIR requires.
 
 ### Report text
