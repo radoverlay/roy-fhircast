@@ -1,0 +1,386 @@
+# Protocol
+
+This document specifies the link between Roy and a subscriber.
+It is a draft, and any part of it may change.
+
+The link implements a subset of [FHIRcast 3.0.0](https://fhircast.hl7.org/) and follows the [IHE IRA](https://profiles.ihe.net/RAD/IRA/) events where practical.
+It does not claim complete conformance to FHIRcast or IRA.
+[Deviations from FHIRcast](#deviations-from-fhircast) lists where it deviates.
+
+## Overview
+
+### Terms
+
+- **Hub**: the FHIRcast hub. Roy Desktop runs it on the radiologist's machine.
+- **Subscriber**: a web application that connects to the hub from the browser, such as a PACS, RIS or worklist.
+- **Roy**: the report editor. It shares a process with the hub, so it publishes and receives events without the network.
+- **Client**: the browser library in this repository, which a subscriber uses to speak this protocol.
+
+### Roles
+
+```
+Subscriber (browser page)                     Roy Desktop
++---------------------------+                 +---------------------------+
+| subscriber code           |                 | report editor             |
+|   |                       |   HTTP + WS     |   |                       |
+| client                 <--+-- 127.0.0.1 ----+-> hub                     |
++---------------------------+                 +---------------------------+
+        |                                               |
+ subscriber backend                                Roy backend
+```
+
+|                                 | Roy                                     | Subscriber                                                            |
+| ------------------------------- | --------------------------------------- | --------------------------------------------------------------------- |
+| Case                            | Follows the open report.                | Publishes open and close. On open, includes any existing report text. |
+| Report text                     | Publishes drafts.                       | Stores each draft and answers when it is saved.                       |
+| Sign, prelim, addendum, discard | Offers the actions. Publishes a status. | Performs it under its own session, answers, then closes the report.   |
+| Display                         | The editor.                             | Optionally a read-only view of the draft.                             |
+
+The subscriber is the system of record.
+
+Patient data moves only between the subscriber's page and Roy on the same machine.
+Message contents are patient data, and neither side logs them.
+
+The hub allows several subscribers on one topic, though the first version expects one.
+
+## Hub address
+
+The hub listens at `http://127.0.0.1:44769`, with WebSockets at `ws://127.0.0.1:44769`.
+The port is fixed, with no fallback list.
+There is no TLS, since the hub is reachable only on loopback.
+
+On every request the hub checks that the `Host` header is `127.0.0.1:44769`, which stops DNS rebinding, and that `Origin` is on its list of allowed origins.
+RadOverlay manages that list.
+The hub answers CORS preflights with the exact origin, the allowed methods, and the headers `authorization, content-type`.
+
+These checks defend against other websites.
+They do not defend against another program on the same machine, which can send any `Origin` it likes.
+
+A machine shared by several users at once is out of scope, since they would collide on the port.
+
+A page served from a public address needs the browser's permission to reach loopback.
+[Browser access to loopback](#browser-access-to-loopback) has the rules, which the client follows.
+
+## Pairing and session
+
+These endpoints are specific to this link and sit beside the standard FHIRcast ones.
+They replace the SMART on FHIR launch.
+
+This section is a draft and has not had an independent security review.
+The byte encoding of the proof inputs is not yet fixed.
+
+### Pair
+
+Once per browser and origin.
+
+1. The subscriber sends `POST /pair` with `{ client: { name, version }, protocolVersions: [0] }`.
+2. Roy shows a prompt naming the website. The request stays open until the user decides.
+3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url. If denied it answers 403, and with no decision in time, 408.
+4. The client imports the secret as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
+
+A script injected into the page could use the key but could not copy it out.
+Clearing site data deletes the key, after which the subscriber pairs again.
+
+### Start a session
+
+On every page load.
+
+1. The subscriber sends `POST /session` with `{ pairingId, clientNonce }`.
+   The hub answers `{ hubNonce, hubProof }`, where `hubProof = HMAC(secret, "hub" | clientNonce | hubNonce | origin)`.
+2. The client verifies `hubProof`. A failure means something else is listening on the port, and the client stops.
+3. The subscriber sends `POST /session/confirm` with `{ pairingId, hubNonce, clientProof, user }`, where `clientProof = HMAC(secret, "client" | clientNonce | hubNonce | origin)`.
+   The hub answers `{ "hub.url", "hub.topic", access_token, expires_in, protocolVersion, user, app }`.
+4. The hub answers 401 to an unknown `pairingId`, and the subscriber pairs again.
+
+The subscriber then uses `access_token` as the bearer token on subscribe, publish and get-context.
+The hub creates the topic, one per Roy session.
+
+### Who is signed in
+
+Each side sends `user` with what a person would recognize, a name and an email address at least, and no internal identifiers.
+Each side shows the other's.
+A mismatch does not block anything in this version.
+
+## FHIRcast subset
+
+| Primitive                                 | Use                                            |
+| ----------------------------------------- | ---------------------------------------------- |
+| `GET /.well-known/fhircast-configuration` | The subscriber learns what the hub supports.   |
+| Subscribe                                 | Once per session.                              |
+| Event delivery and answer                 | Every delivery is answered.                    |
+| Publish                                   | The subscriber publishes open and close.       |
+| `DiagnosticReport-open`                   | The subscriber announces the case.             |
+| `DiagnosticReport-update`                 | Roy publishes report text and status.          |
+| `DiagnosticReport-close`                  | The case left the screen, or a sign completed. |
+| `syncerror`                               | A participant refused or failed.               |
+| Content versions                          | Stop a stale write.                            |
+| Get current context                       | Recovery after a reconnect or a version gap.   |
+
+### Configuration
+
+`GET /.well-known/fhircast-configuration` returns `eventsSupported`, `websocketSupport: true`, `fhircastVersion` and `fhirVersion`.
+
+### Subscribe
+
+The subscriber sends a form-encoded `POST` to the hub with `hub.channel.type=websocket`, `hub.mode=subscribe`, `hub.topic` and `hub.events`.
+The hub answers 202 with `hub.channel.endpoint`, an unguessable WebSocket address.
+The hub confirms the subscription on the socket, then resends the current open event if there is one.
+
+### Event delivery and answer
+
+The hub sends each event on the socket as `{ timestamp, id, event }`.
+The subscriber answers on the socket with `{ id, status }`.
+
+| Status | Meaning        |
+| ------ | -------------- |
+| 200    | Acted on.      |
+| 202    | Received only. |
+| 409    | Refused.       |
+| 5xx    | Failed.        |
+
+The subscriber should answer within 10 seconds.
+Send `status` as a number, and accept a number or a string.
+
+### Publish
+
+The subscriber sends a JSON `POST` to the hub with the same `{ timestamp, id, event }` envelope.
+The hub answers 2xx or 4xx, then broadcasts the event to all subscribers, including the sender.
+
+### DiagnosticReport-open
+
+Published by the subscriber when a case opens.
+The context holds `report`, `patient`, and one `study` per accession.
+
+```json
+{
+  "timestamp": "2026-01-15T14:02:11.000Z",
+  "id": "0d4c9998-3a6f-4d2e-9a3f-6b1f0c2e7a10",
+  "event": {
+    "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+    "hub.event": "DiagnosticReport-open",
+    "context": [
+      { "key": "report", "resource": { "resourceType": "DiagnosticReport", "id": "report-1" } },
+      { "key": "patient", "resource": { "resourceType": "Patient", "id": "patient-1" } },
+      { "key": "study", "resource": { "resourceType": "ImagingStudy", "id": "study-1" } }
+    ]
+  }
+}
+```
+
+The resources are abbreviated here.
+[Report content](#report-content) gives their required fields.
+
+One report is open per topic in this version.
+
+### DiagnosticReport-update
+
+Published by Roy to send report text or a status.
+The context holds `report` and `patient` as references, and `updates`, a transaction `Bundle`.
+Bundle entries use `PUT` with `request.url`.
+
+```json
+{
+  "timestamp": "2026-01-15T14:05:40.000Z",
+  "id": "5b0f6f0a-91c5-4a55-8a0e-0c6f3f1e2d77",
+  "event": {
+    "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+    "hub.event": "DiagnosticReport-update",
+    "context.versionId": "b9574cb0-e9e4-4be3-9957-3bcb4a6e1a2c",
+    "context.priorVersionId": "efcac43a-ad37-4d2b-b9d4-4b2a0a1e5f4e",
+    "context": [
+      { "key": "report", "reference": { "reference": "DiagnosticReport/report-1" } },
+      { "key": "patient", "reference": { "reference": "Patient/patient-1" } },
+      {
+        "key": "updates",
+        "resource": {
+          "resourceType": "Bundle",
+          "type": "transaction",
+          "entry": [
+            {
+              "request": { "method": "PUT", "url": "DiagnosticReport/report-1" },
+              "resource": { "resourceType": "DiagnosticReport", "id": "report-1" }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+The subscriber must accept a draft at any time while the report is open.
+How often Roy sends one is Roy's choice and not part of this protocol.
+
+### DiagnosticReport-close
+
+Published by the subscriber when the case leaves the screen or a status change completes.
+It has the same context keys as open.
+The hub then drops the shared content.
+
+### Content versions
+
+The hub assigns a `context.versionId` at open and on every update.
+A publisher sends the current version in the `context.versionId` of its update request.
+The hub broadcasts the update with a new `context.versionId` and the earlier one as `context.priorVersionId`.
+The hub rejects an update based on an old version with a 4xx.
+
+### Get current context
+
+`GET {hub.url}/{hub.topic}` returns the open context and a `content` Bundle.
+A subscriber calls it after a reconnect, or when a `context.priorVersionId` does not match the version it holds.
+
+### syncerror
+
+Carries an `OperationOutcome`.
+The hub raises one when a socket is lost or a subscriber does not answer in time.
+
+## Report content
+
+Resources are FHIR R4.
+The session answer carries a protocol version, so this can change later.
+
+FHIRcast's own examples name the report's study list `study` in one place and `imagingStudy` in another.
+This link uses the R4 name, `imagingStudy`.
+
+### Required fields
+
+| Resource           | Required                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| `DiagnosticReport` | `id`, `status`, `code`, `subject`, at least one `identifier`, and `imagingStudy` references |
+| `ImagingStudy`     | `id`, at least one `identifier`, `status`, `subject`                                        |
+| `Patient`          | `id`, at least one `identifier`. Name, sex and birth date when known                        |
+
+`DiagnosticReport.code` is LOINC 19005-8.
+A report inside an update always carries `id`, `status`, `code`, `subject` and the changed fields, so it is valid whether or not a receiver expects a full resource.
+
+### Case facts
+
+The client takes named arguments for the known facts and writes each to its standard place.
+
+| Fact                          | Place                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------- |
+| Patient id                    | `Patient.identifier`, typed `MR` from `http://terminology.hl7.org/CodeSystem/v2-0203` |
+| Patient name, birth date, sex | `Patient.name`, `Patient.birthDate`, `Patient.gender`                                 |
+| Accession                     | `ImagingStudy.identifier`, typed `ACSN` from the same system                          |
+| Study instance UID            | `ImagingStudy.identifier`, system `urn:dicom:uid`, value `urn:oid:<uid>`              |
+| Modality                      | `ImagingStudy.modality`, a list of `Coding`                                           |
+| Study description             | `ImagingStudy.description`                                                            |
+| Procedure                     | `ImagingStudy.procedureCode[].text`                                                   |
+| Reason for exam               | `ImagingStudy.reasonCode[].text`                                                      |
+| Order comments                | `ImagingStudy.note[].text`                                                            |
+| Study date                    | `ImagingStudy.started`                                                                |
+| Report id                     | `DiagnosticReport.id` and `DiagnosticReport.identifier`                               |
+
+Any other fact goes as a label and value pair.
+Each pair is one extension on the report, holding a `label` and a `value` string.
+The extension's URL is not yet assigned.
+Receivers ignore extensions they do not know, as FHIR requires.
+
+### Report text
+
+The text is in `DiagnosticReport.presentedForm`, as one `Attachment` with `contentType: "text/plain; charset=utf-8"` and the text as base64 in `data`.
+It is plain text, with lines separated by `\n`.
+Every message names the content type, so another format can be added later without a breaking change.
+
+### Report status
+
+| Action               | `DiagnosticReport.status`                    |
+| -------------------- | -------------------------------------------- |
+| Save without signing | `partial`                                    |
+| Preliminary sign     | `preliminary`                                |
+| Sign                 | `final`                                      |
+| Sign an addendum     | `amended`. Receivers also accept `appended`. |
+| Discard              | `cancelled`                                  |
+
+In FHIR's value set, `appended` and `corrected` sit under `amended`.
+`corrected` is left free for a future true correction.
+The client exposes these actions by name, so a wire value can change without subscriber code changing.
+
+## Confirming a status change
+
+The same rules cover sign, preliminary sign, addendum and discard.
+
+1. Roy publishes an update with the new status and the full report text.
+2. The subscriber answers 200 only after the report is stored and queued for delivery.
+   It never answers 202 to a status change, and it answers an error status if the change fails.
+3. The subscriber then publishes `DiagnosticReport-close`, with the report carrying the stored status.
+
+| What Roy receives                                    | What Roy shows                                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------- |
+| A 200 to the status event                            | Signed. This is the confirmation.                               |
+| A close carrying the signed status, with no 200 seen | Signed. The answer was lost and the close proves it.            |
+| An error status, or a `syncerror`                    | Sign failed, with the reason. The case stays open.              |
+| Neither within 10 seconds                            | Sign not confirmed. The case stays open and Roy offers a retry. |
+
+A retry reuses the same event `id`.
+The subscriber's backend must treat a repeated `id` as a duplicate, so that a retried sign cannot create two final reports.
+
+## Several studies on one report
+
+A report may cover several accessions.
+The open event carries one `study` entry for each, and the report's `imagingStudy` lists them all.
+
+Adding or removing an accession while the report is open is not in this version.
+
+## Tolerance
+
+Both sides ignore frames, event names and fields they do not know.
+
+## Deviations from FHIRcast
+
+| Item                                           | What this link does                                                                |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| SMART on FHIR launch and OAuth scopes          | Replaced by [pairing and session](#pairing-and-session).                           |
+| `wss://`                                       | FHIRcast says hubs should accept only `wss://`. This hub uses `ws://` on loopback. |
+| Implied `Patient-open` and `ImagingStudy-open` | Not emitted.                                                                       |
+
+## Not in this version
+
+| Item                                                                        | Note                                                                 |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `DocumentReference` content, such as worksheets                             | Would ride in the open event or an update. Needs a size rule.        |
+| `Observation` and `ImagingSelection` content, and `DiagnosticReport-select` | Depends on a viewer exposing measurements.                           |
+| Roy opening a report                                                        | The subscriber always opens.                                         |
+| Accessions added or removed while a report is open                          | See [several studies on one report](#several-studies-on-one-report). |
+| Several reports open at once                                                | One open report per topic.                                           |
+| `UserLogout`, `UserHibernate`, `Home-open`                                  | No need yet.                                                         |
+
+## Browser access to loopback
+
+This section is guidance for reaching the hub from a browser page.
+It is not part of the protocol, and it will change as browsers do.
+The client follows these rules, so a subscriber that uses it need only start the connection from a click.
+
+| Topic                  | Rule                                                                                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Addresses              | Use the literal `127.0.0.1`. Never `localhost`.                                                                                                                                                                             |
+| Chrome and Edge        | A public page calling loopback triggers a one-time permission prompt. Fetch has been gated since Chrome 142 and WebSocket since 147.                                                                                        |
+| First call             | Make it a `fetch` from a click, in a window, not in a worker and not on page load. Open the socket after it succeeds.                                                                                                       |
+| Fetch option           | Pass `targetAddressSpace: "loopback"` only when `Request.prototype` supports it, and retry without it on a `TypeError`.                                                                                                     |
+| Permission state       | Query `loopback-network` only, inside try and catch, treating failure as `prompt`. Never query `local-network-access`, which crashes older Chrome.                                                                          |
+| Telling failures apart | The browser gives the same error for a denied permission and for Roy not running. Infer from the permission state: `denied` means permission or policy, `granted` means Roy is not running, and anything else means either. |
+| Embedded in an iframe  | A cross-origin iframe needs `allow="loopback-network"` from the page that embeds it.                                                                                                                                        |
+| Managed browsers       | The Chrome and Edge policy `LoopbackNetworkAllowedForUrls` grants the permission in advance.                                                                                                                                |
+| Firefox                | Has an equivalent prompt. Expected to work, and untested.                                                                                                                                                                   |
+| Safari                 | Blocks loopback from secure pages. Unsupported.                                                                                                                                                                             |
+| Secure context         | The client stores its key with Web Crypto, which needs a secure context. A public HTTPS page and a local `http://localhost` page both qualify.                                                                              |
+
+## References
+
+- [FHIRcast 3.0.0](https://fhircast.hl7.org/)
+  - [Subscribing](https://fhircast.hl7.org/2-4-Subscribing.html)
+  - [Receiving events and answers](https://fhircast.hl7.org/2-5-ReceiveEventNotification.html)
+  - [Publishing](https://fhircast.hl7.org/2-6-SendEventNotification.html)
+  - [Get current context](https://fhircast.hl7.org/2-9-GetCurrentContext.html)
+  - [Content sharing](https://fhircast.hl7.org/2-10-ContentSharing.html)
+  - [DiagnosticReport-open](https://fhircast.hl7.org/3-6-1-DiagnosticReport-open.html)
+  - [DiagnosticReport-update](https://fhircast.hl7.org/3-6-3-DiagnosticReport-update.html)
+  - [SyncError](https://fhircast.hl7.org/3-2-1-SyncError.html)
+- FHIR R4
+  - [DiagnosticReport](https://hl7.org/fhir/R4/diagnosticreport.html)
+  - [ImagingStudy](https://hl7.org/fhir/R4/imagingstudy.html)
+  - [Patient](https://hl7.org/fhir/R4/patient.html)
+  - [Bundle](https://hl7.org/fhir/R4/bundle.html)
+- [IHE Integrated Reporting Applications](https://profiles.ihe.net/RAD/IRA/), trial implementation
+- [Chrome local network access](https://developer.chrome.com/blog/local-network-access)
+- [Web Crypto](https://w3c.github.io/webcrypto/)
