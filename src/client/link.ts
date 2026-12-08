@@ -235,8 +235,10 @@ export async function connect(options: ConnectOptions): Promise<Link> {
         if (mine !== epoch) return opened.close();
         if (typeof data !== "string" || parseFrame(data)?.kind !== "confirmation") return;
         confirmed = true;
-        // Set here, since the hub may send an event right behind the confirmation.
+        // Set here, since the hub may send an event right behind the confirmation, or end the
+        // subscription, which is then a lost connection like any later one.
         socket = opened;
+        resuming = true;
         resolve();
       });
       opened.addEventListener("close", () => {
@@ -280,7 +282,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     const endpoint = await subscribe(next, events);
     live();
     await openSocket(endpoint, mine);
-    resuming = true;
+    live();
     delay = initialMs;
     setState({
       status: "connected",

@@ -223,6 +223,19 @@ test("when Roy restarts the client follows it to the new topic", async () => {
   expect(hub.subscribers).toHaveLength(1);
 });
 
+test("a subscription that ends right behind its confirmation is a lost connection", async () => {
+  const hub = await start();
+  const stop = hub.observe(({ type }) => {
+    if (type !== "connect") return;
+    stop();
+    hub.fail.restart();
+  });
+  const { link, state } = await client();
+  await state("connected");
+  await expect.poll(() => hub.subscribers).toHaveLength(1);
+  expect(link.state.status).toBe("connected");
+});
+
 test("a pairing the hub forgot while connected waits for a click", async () => {
   const hub = await start();
   const { link, state } = await client();
