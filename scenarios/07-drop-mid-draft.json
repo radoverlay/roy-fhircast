@@ -1,0 +1,234 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The socket drops while a draft is being stored, and the draft stays unanswered",
+  "given": ["03-open-one-study"],
+  "steps": [
+    { "actor": "roy", "action": "drop-socket-after-next-event" },
+    { "actor": "roy", "action": "send-text", "text": { "$fixture": "texts.draft-1" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "draftId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "version" },
+          "context.priorVersionId": { "$var": "openVersion" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-1" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    { "actor": "hub", "socket": "closed" },
+    { "actor": "subscriber", "intent": { "do": "succeed" } },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": { "pairingId": { "$var": "pairingId" }, "clientNonce": { "$new": "clientNonce" } }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": { "hubNonce": { "$new": "hubNonce" }, "hubProof": { "$proof": "hub" } }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session/confirm",
+        "json": {
+          "pairingId": { "$var": "pairingId" },
+          "hubNonce": { "$var": "hubNonce" },
+          "clientProof": { "$proof": "client" },
+          "user": { "name": { "$like": "Kim Example" }, "email": { "$like": "kim@example.org" } }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "hub.url": { "$like": "http://127.0.0.1:44769/hub" },
+          "hub.topic": { "$var": "topic" },
+          "access_token": { "$new": "token" },
+          "expires_in": { "$like": 3600 },
+          "protocolVersion": 0,
+          "user": {
+            "name": { "$like": "Robin Example" },
+            "email": { "$like": "robin@example.org" }
+          },
+          "app": { "name": { "$like": "Roy Desktop" }, "version": { "$like": "1.0.0" } }
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "form": {
+          "hub.channel.type": "websocket",
+          "hub.mode": "subscribe",
+          "hub.topic": { "$var": "topic" },
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": { "status": 202, "json": { "hub.channel.endpoint": { "$new": "endpoint" } } }
+    },
+    { "actor": "subscriber", "socket": "open", "url": { "$var": "endpoint" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "hub.mode": "subscribe",
+        "hub.topic": { "$var": "topic" },
+        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+        "hub.lease_seconds": { "$like": 86400 }
+      }
+    },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$var": "openId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-open",
+          "context.versionId": { "$var": "openVersion" },
+          "context": [
+            {
+              "key": "report",
+              "resource": { "$fixture": "cases.one-study.report", "status": "registered" }
+            },
+            { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
+            { "key": "study", "resource": { "$fixture": "cases.one-study.studies.0" } }
+          ]
+        }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": { "$var": "openId" }, "status": 200 } },
+    {
+      "actor": "subscriber",
+      "request": { "method": "GET", "path": "/hub/{topic}", "bearer": { "$var": "token" } }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": {
+          "context.type": "DiagnosticReport",
+          "context.versionId": { "$var": "version" },
+          "context": [
+            {
+              "key": "report",
+              "resource": { "$fixture": "cases.one-study.report", "status": "registered" }
+            },
+            { "key": "patient", "resource": { "$fixture": "cases.one-study.patient" } },
+            { "key": "study", "resource": { "$fixture": "cases.one-study.studies.0" } },
+            {
+              "key": "content",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "collection",
+                "entry": [
+                  {
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-1" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    { "actor": "roy", "action": "send-text", "text": { "$fixture": "texts.draft-2" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$new": "secondDraftId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-update",
+          "context.versionId": { "$new": "secondVersion" },
+          "context.priorVersionId": { "$var": "version" },
+          "context": [
+            { "$fixture": "cases.one-study.update.report" },
+            { "$fixture": "cases.one-study.update.patient" },
+            {
+              "key": "updates",
+              "resource": {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": [
+                  {
+                    "request": { "$fixture": "cases.one-study.update.request" },
+                    "resource": {
+                      "$fixture": "cases.one-study.update.resource",
+                      "status": "partial",
+                      "presentedForm": [
+                        {
+                          "contentType": "text/plain; charset=utf-8",
+                          "data": { "$base64": { "$fixture": "texts.draft-2" } }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "intent": { "do": "succeed" },
+      "frame": { "id": { "$var": "secondDraftId" }, "status": 200 }
+    },
+    { "actor": "roy", "sees": "confirmed", "event": { "$var": "secondDraftId" } }
+  ]
+}
