@@ -5,7 +5,8 @@ import type { Hub } from "../hub/hub.ts";
 import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { memoryKeyStore } from "./keys.ts";
-import { CASE, memoryStorage, openReport, useHub } from "./testing.ts";
+import { memoryStorage } from "./node.ts";
+import { CASE, openReport, useHub } from "./testing.ts";
 import type { Link } from "./types.ts";
 
 const { start, client } = useHub();

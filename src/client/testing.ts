@@ -9,6 +9,7 @@ import type { LogEntry } from "../protocol/log.ts";
 import { memoryKeyStore } from "./keys.ts";
 import { connect } from "./link.ts";
 import type { Fetch } from "./loopback.ts";
+import { fetchFrom, memoryStorage } from "./node.ts";
 import type { ConnectOptions, LinkState } from "./types.ts";
 
 type BrowserFetch = {
@@ -19,16 +20,15 @@ type BrowserFetch = {
   intercept?: (line: string) => Response | undefined;
 };
 
-/** A `fetch` that adds the `Origin` header a browser would send, which Node leaves out. */
+/** A `fetch` as a page at `origin` has it, with a view of its calls. */
 export function browserFetch(origin = ORIGIN): BrowserFetch {
+  const send = fetchFrom(origin);
   const browser: BrowserFetch = {
     requests: [],
     async fetch(url, init = {}) {
       const line = `${init.method ?? "GET"} ${new URL(url).pathname}`;
       browser.requests.push(line);
-      const headers = new Headers(init.headers);
-      headers.set("Origin", origin);
-      return browser.intercept?.(line) ?? fetch(url, { ...init, headers });
+      return browser.intercept?.(line) ?? send(url, init);
     },
   };
   return browser;
@@ -59,16 +59,6 @@ export function browserWebSocket(origin = ORIGIN) {
         super.send(data);
       }
     },
-  };
-}
-
-/** What `sessionStorage` is to a tab: it outlives a reload, and no other tab sees it. */
-export function memoryStorage(): NonNullable<ConnectOptions["storage"]> {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => void items.set(key, value),
-    removeItem: (key) => void items.delete(key),
   };
 }
 

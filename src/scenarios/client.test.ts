@@ -4,7 +4,8 @@
 import { expect, test } from "vitest";
 import { Failure, Refusal } from "../client/reports.ts";
 import { memoryKeyStore } from "../client/keys.ts";
-import { connectClient, memoryStorage, type TestClient } from "../client/testing.ts";
+import { memoryStorage } from "../client/node.ts";
+import { connectClient, type TestClient } from "../client/testing.ts";
 import type { Hub } from "../hub/hub.ts";
 import { ORIGIN } from "../hub/testing.ts";
 import { loadScenarios, scenariosFor } from "./load.ts";
