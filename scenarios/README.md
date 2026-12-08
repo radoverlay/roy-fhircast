@@ -38,9 +38,12 @@ All case data is synthetic and looks it.
 ```
 
 - `title` says what the scenario shows.
-- `consumers` lists who the scenario applies to when it runs on its own. Left out, it applies to all three.
-- `given` names scenarios whose steps run first, as if they were written before the scenario's own steps. A given scenario brings its own given scenarios, and each scenario runs once, in the order it is first named.
-- `steps` are performed in order. Variables carry over from the given scenarios.
+- `consumers` lists who the scenario applies to when it runs on its own.
+  Left out, it applies to all three.
+- `given` names scenarios whose steps run first, as if they were written before the scenario's own steps.
+  A given scenario brings its own given scenarios, and each scenario runs once, in the order it is first named.
+- `steps` are performed in order.
+  Variables carry over from the given scenarios.
 
 A given scenario runs whatever its own `consumers` says.
 
@@ -175,7 +178,8 @@ Every `json`, `form`, `bearer`, `url`, `frame`, `event` and `reason` is a patter
 A pattern is JSON that the actual value is compared with.
 
 - A string, number, boolean or `null` must be equal.
-- An object must be an object that has each of the pattern's fields, each matching. Fields that the pattern does not name are ignored.
+- An object must be an object that has each of the pattern's fields, each matching.
+  Fields that the pattern does not name are ignored.
 - An array must be an array of the same length, each entry matching the pattern's entry at that place.
 - An object with one of the keys below is a matcher.
 
@@ -253,10 +257,11 @@ The stand-in hub replays a scenario against whatever subscriber connects, such a
 pnpm run hub --scenario 04-draft-saved
 ```
 
-At the prompt, `scenarios` lists the scenarios for a page, and `scenario <name>` replays one.
 The stand-in performs Roy's steps, prints what the page should do at each step with an intent, and watches the wire.
 It then prints that the page followed the scenario, or the step and the field where the page diverged.
 It never prints the contents of a message.
+Started with `--scenario`, it then exits with 0 when the page followed the scenario and with 1 when it diverged, and it refuses a name it does not know with 2 before it listens.
+At the prompt, `scenarios` lists the scenarios for a page, and `scenario <name>` replays one without exiting.
 
 A replay first forgets every pairing and restarts Roy, so the page has to connect again.
 The page must open the case that the scenario names, with the facts in `fixtures.json` and nothing stored for the report yet.

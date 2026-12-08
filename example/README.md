@@ -12,6 +12,7 @@ There is no framework, no bundler and no dependency.
 
 The cases are the synthetic ones in [`scenarios/fixtures.json`](../scenarios/fixtures.json).
 The backend lives in the page and forgets everything on a reload.
+A real backend keeps its reports, and checks for a repeated event id itself, as [the duplicate rule](../docs/client.md#the-duplicate-rule) describes.
 
 ## Running it
 
@@ -23,6 +24,7 @@ pnpm run example
 ```
 
 Open `http://localhost:8000`, or pass `--port <number>` after `pnpm run example` for another port.
+The page is also served at `http://127.0.0.1:8000`, which the browser and Roy take as another origin, with a pairing of its own.
 The server strips the types from each `.ts` file as it serves it, with Node's `stripTypeScriptTypes`, so there is no build step.
 It is for development only.
 
@@ -34,6 +36,8 @@ It is for development only.
    The page records the status change and the case closes.
 
 Reload the page, and it connects again without a new pairing.
+The address names the case on screen, so the page shows it again and opens it at Roy again, as [reload](../docs/client.md#reload) advises.
+The page says whether the case is open at Roy, which stops being so when another tab opens a different case.
 `help` at the hub's prompt lists the rest, such as `drop` to cut the socket and `offline` to stop answering.
 
 ## Seeing every path
@@ -58,7 +62,7 @@ pnpm run hub --scenario 06-sign-retried
 2. Do what the hub's prompt asks at each step: connect, open the named case, then succeed, fail or refuse with the buttons.
    Where it asks to fail or to refuse with a message, put that message in the text field first.
    Where it asks to leave a request unanswered, click nothing.
-3. The prompt ends with whether the page followed the scenario, or where it diverged.
+3. The hub ends with whether the page followed the scenario, or where it diverged, and exits with 0 or 1 to match.
 
 The scenarios about pairing, `01` and `02-session-wrong-hub-proof`, start from a page that holds no pairing.
 For those, click "Forget pairing" before starting the replay, and do not reload afterwards.
