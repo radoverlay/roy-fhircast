@@ -1,0 +1,71 @@
+// Runner B: each scenario drives the real client against the stand-in hub, and what the client
+// puts on the wire is checked against the scenario's subscriber steps.
+
+import { expect, test } from "vitest";
+import { Refusal } from "../client/reports.ts";
+import { connectClient, type TestClient } from "../client/testing.ts";
+import type { Hub } from "../hub/hub.ts";
+import { ORIGIN } from "../hub/testing.ts";
+import { loadScenarios, scenariosFor } from "./load.ts";
+import { startStandIn } from "./roy.ts";
+import { createQueue, Divergence, run } from "./run.ts";
+import type { Intent } from "./types.ts";
+import { watchSubscriber } from "./watch.ts";
+
+const WAITS = { timeoutMs: 5000, patienceMs: 5000, quietMs: 25 };
+const { cases } = loadScenarios().fixtures;
+
+/** A page that does with the client what each step intends. */
+function clientPage(hub: Hub) {
+  /** The handler calls that wait for a step to say how they end. */
+  const calls = createQueue<{ resolve: () => void; reject: (error: Error) => void }>();
+  const handle = () => new Promise<void>((resolve, reject) => calls.push({ resolve, reject }));
+  let client: Promise<TestClient> | undefined;
+
+  async function link() {
+    if (!client) throw new Divergence("the scenario has the page act before it connects");
+    return (await client).link;
+  }
+
+  /** Ends a handler call as the step says. A call that stalls is left waiting. */
+  async function answer(intent: Intent) {
+    const call = await calls.take(WAITS.timeoutMs);
+    if (!call) throw new Divergence("the client did not call the page's handler");
+    if (intent.do === "succeed") call.resolve();
+    else if (intent.do === "fail") call.reject(new Error(intent.message));
+    else if (intent.do === "refuse") call.reject(new Refusal(intent.message));
+  }
+
+  async function perform(intent: Intent) {
+    if (intent.do === "connect") {
+      client = connectClient(hub).then((connected) => {
+        connected.link.onReportText(handle);
+        connected.link.onReportStatus(handle);
+        return connected;
+      });
+    } else if (intent.do === "open") {
+      const opened = (await link()).openReport(cases[intent.case]?.facts ?? Object());
+      // The wire shows what became of it.
+      opened.catch(() => {});
+    } else if (intent.do === "close") {
+      void (await link()).closeReport();
+    } else {
+      await answer(intent);
+    }
+  }
+
+  return { perform, disconnect: async () => (await client)?.link.disconnect() };
+}
+
+test.each(scenariosFor("client"))("$name: $title", { timeout: 30_000 }, async (scenario) => {
+  const bindings = { vars: {}, origin: ORIGIN };
+  const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
+  const page = clientPage(hub);
+  try {
+    const wire = watchSubscriber(hub, bindings, WAITS);
+    expect(await run(scenario, { wire, roy, page: page.perform })).toBeUndefined();
+  } finally {
+    await page.disconnect();
+    await hub.close();
+  }
+});
