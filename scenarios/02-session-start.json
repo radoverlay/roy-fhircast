@@ -36,7 +36,7 @@
       "response": {
         "status": 200,
         "json": {
-          "hub.url": { "$like": "http://127.0.0.1:44769/hub" },
+          "hub.url": { "$hub": "/hub" },
           "hub.topic": { "$new": "topic" },
           "access_token": { "$new": "token" },
           "expires_in": { "$like": 3600 },

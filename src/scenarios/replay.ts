@@ -38,7 +38,7 @@ export async function replay(
   hub.fail.forgetPairing();
   hub.fail.restart();
   print(`scenario ${name}: ${scenario.title}`);
-  const bindings = { vars: {}, origin: "" };
+  const bindings = { vars: {}, origin: "", hub: hub.origin };
   const roy = standInRoy(hub, desk, bindings, waits.timeoutMs);
   const wire = watchSubscriber(hub, bindings, waits);
   try {

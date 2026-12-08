@@ -126,5 +126,6 @@ export async function startStandIn(
     ...(ignores && { pairingTimeoutMs: 50 }),
     ...options,
   });
+  bindings.hub = hub.origin;
   return { hub, roy: standInRoy(hub, desk, bindings, timeoutMs) };
 }

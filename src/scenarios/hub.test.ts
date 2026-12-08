@@ -14,7 +14,7 @@ test.concurrent.each(scenariosFor("hub"))(
   "$name: $title",
   { timeout: 60_000 },
   async (scenario) => {
-    const bindings = { vars: {}, origin: ORIGIN };
+    const bindings = { vars: {}, origin: ORIGIN, hub: "" };
     const { hub, roy } = await startStandIn(scenario, bindings, WAITS.timeoutMs);
     try {
       const wire = playSubscriber(hub, bindings, WAITS);

@@ -11,6 +11,8 @@ export type Bindings = {
   vars: Record<string, string>;
   /** The origin that the subscriber's requests carry, which the proofs cover. */
   origin: string;
+  /** The address of the hub under test, as in `http://127.0.0.1:44769`. */
+  hub: string;
 };
 
 type Json = Record<string, unknown>;
@@ -55,6 +57,8 @@ function proof(side: unknown, bindings: Bindings) {
     .digest("base64url");
 }
 
+const COMPUTED = ["$var", "$proof", "$base64", "$hub"];
+
 /** The one value that a matcher stands for, with a name for it, if it stands for one. */
 function computed(pattern: Json, bindings: Bindings): [value: string, name: string] | undefined {
   if ("$var" in pattern) {
@@ -65,6 +69,9 @@ function computed(pattern: Json, bindings: Bindings): [value: string, name: stri
   }
   if ("$base64" in pattern) {
     return [Buffer.from(String(pattern.$base64)).toString("base64"), "the text in base64"];
+  }
+  if ("$hub" in pattern) {
+    return [bindings.hub + String(pattern.$hub), `the hub's address with ${String(pattern.$hub)}`];
   }
   return undefined;
 }
@@ -111,7 +118,7 @@ function walk(
     bound[String(pattern.$new)] = actual;
     return undefined;
   }
-  if ("$var" in pattern || "$proof" in pattern || "$base64" in pattern) {
+  if (COMPUTED.some((key) => key in pattern)) {
     // Compared once the whole message is read, so that it sees what the message itself captures.
     return void later.push(() => {
       const [value, name] = computed(pattern, withBound(bindings, bound)) ?? [];

@@ -5,6 +5,7 @@ import { type Bindings, fillPath, make, match, ScenarioError } from "./match.ts"
 const bindings = (vars: Record<string, string> = {}): Bindings => ({
   vars,
   origin: "https://subscriber.example.org",
+  hub: "http://127.0.0.1:1234",
 });
 
 test("a literal matches exactly, and fields the pattern does not name are ignored", () => {
@@ -108,6 +109,14 @@ test("$proof is the proof of the spec, over the captured nonces and the origin",
 test("$base64 is the text as UTF-8 in base64", () => {
   expect(make({ data: { $base64: "Grüße" } }, bindings())).toEqual({ data: "R3LDvMOfZQ==" });
   expect(match({ $base64: "Grüße" }, "R3LDvMOfZQ==", bindings())).toEqual([]);
+});
+
+test("$hub is a path at the address of the hub under test", () => {
+  expect(make({ $hub: "/hub" }, bindings())).toBe("http://127.0.0.1:1234/hub");
+  expect(match({ $hub: "/hub" }, "http://127.0.0.1:1234/hub", bindings())).toEqual([]);
+  expect(match({ $hub: "/hub" }, "http://127.0.0.1:44769/hub", bindings())).toEqual([
+    "the message: expected the hub's address with /hub, got another string",
+  ]);
 });
 
 test("$absent expects no value, and a sender leaves the field out", () => {

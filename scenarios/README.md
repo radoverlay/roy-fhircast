@@ -170,6 +170,7 @@ A pattern is JSON that the actual value is compared with.
 | `{ "$var": name }`    | The value of the variable `name`.                                                                | That value.                                              |
 | `{ "$proof": side }`  | The proof of that side, `hub` or `client`.                                                       | That proof.                                              |
 | `{ "$base64": text }` | The text as UTF-8 in base64, as report text travels.                                             | That base64.                                             |
+| `{ "$hub": path }`    | The address of the hub under test with this path, as in `http://127.0.0.1:44769/hub`.            | That address.                                            |
 | `{ "$absent": true }` | No value: the field is not there.                                                                | Nothing: the field is left out.                          |
 
 A runner that plays an actor makes that actor's messages from the same patterns, by the third column.
