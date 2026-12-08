@@ -355,6 +355,8 @@ export async function startHub(options: HubOptions = {}) {
         roy.expire();
         subscription.expire();
       },
+      /** The time for a decision ends now for every pairing request that waits for one. */
+      expirePairingRequests: () => sessions.expirePairingRequests(),
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
       /** Sends the subscriber a frame of the caller's making, to test what it tolerates. */

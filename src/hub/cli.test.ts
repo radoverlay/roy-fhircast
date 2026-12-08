@@ -111,9 +111,20 @@ test("a request with a wrong Host or Origin gets a hint that names the header", 
   expect(output).not.toContain(other);
 });
 
-test("a pairing request that timed out does not take the next decision", async () => {
+test("--pairing-timeout sets how long a pairing request waits", async () => {
   const hub = await start("--pairing-timeout", "0.1");
   await expect(pair(hub, { origin })).rejects.toThrow("408");
+  await printed(/pairing request by \S+ timed out/);
+});
+
+test("a pairing request that timed out does not take the next decision", async () => {
+  const hub = await start();
+  const ignored = pair(hub, { origin });
+  await printed(/pairing requested by/);
+  // Its time is ended by hand, so that the approve below has a whole minute, and not a moment
+  // that a busy machine misses.
+  type("ignore");
+  await expect(ignored).rejects.toThrow("408");
   await printed(/pairing request by \S+ timed out/);
   const pairing = pair(hub, { origin });
   await printed(/timed out[^]*pairing requested by/);

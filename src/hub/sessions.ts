@@ -44,13 +44,15 @@ export function createSessions(options: Options) {
   );
   const tokens = createExpiring<Session>(tokenLifetimeSeconds * 1000);
   let wrongHubProof = false;
+  /** Ends the time for a decision by hand, for the pairing requests that wait at that moment. */
+  let expiry = new AbortController();
 
   /** Undefined when nobody decides in time. */
   function decide(request: Omit<PairingRequest, "signal">): Promise<boolean | undefined> {
     const { policy } = options;
     if (policy === "approve" || policy === "deny") return Promise.resolve(policy === "approve");
     // An abort timer does not keep the process alive, so none is left to clear.
-    const signal = AbortSignal.timeout(options.pairingTimeoutMs);
+    const signal = AbortSignal.any([AbortSignal.timeout(options.pairingTimeoutMs), expiry.signal]);
     const timeout = new Promise<undefined>((resolve) => {
       signal.addEventListener("abort", () => resolve(undefined));
     });
@@ -149,6 +151,12 @@ export function createSessions(options: Options) {
     forget(pairingId?: string) {
       pairings.forget(pairingId);
       tokens.clear((session) => pairingId === undefined || session.pairingId === pairingId);
+    },
+
+    /** The time for a decision ends now for every pairing request that waits for one. */
+    expirePairingRequests() {
+      expiry.abort();
+      expiry = new AbortController();
     },
 
     /** Drops every token and every nonce not yet confirmed. */

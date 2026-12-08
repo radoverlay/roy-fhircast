@@ -243,6 +243,10 @@ const commands: Record<string, { help: string; run: (argument: string) => unknow
   },
   approve: { help: "approve the oldest pending pairing", run: () => decisions.shift()?.(true) },
   deny: { help: "deny the oldest pending pairing", run: () => decisions.shift()?.(false) },
+  ignore: {
+    help: "let every pending pairing time out now",
+    run: hub.fail.expirePairingRequests,
+  },
   drop: { help: "cut the socket now", run: hub.fail.dropSockets },
   "drop-next": { help: "cut the socket right after the next event", run: hub.fail.dropOnNextEvent },
   offline: {

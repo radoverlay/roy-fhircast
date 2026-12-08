@@ -74,6 +74,22 @@ test("a pairing callback decides, knowing the website", async () => {
   expect(asked.at(-1)?.signal.aborted).toBe(true);
 });
 
+test("the time for a pairing decision can be ended by hand", async () => {
+  const asked: PairingRequest[] = [];
+  await start({
+    pairingTimeoutMs: 60_000,
+    pairing(pairing) {
+      asked.push(pairing);
+      return new Promise(() => {});
+    },
+  });
+  const status = pairStatus();
+  await expect.poll(() => asked).toHaveLength(1);
+  hub.fail.expirePairingRequests();
+  expect(await status).toBe(408);
+  expect(asked[0]?.signal.aborted).toBe(true);
+});
+
 test("a pair request the hub cannot read answers 400", async () => {
   await start();
   expect(await pairStatus({ client, protocolVersions: [1] })).toBe(400);

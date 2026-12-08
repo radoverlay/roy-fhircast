@@ -65,7 +65,7 @@ pnpm run hub
 ```
 
 It listens at `http://127.0.0.1:44769` and shows a prompt for driving Roy by hand.
-Type `help` for the commands: send report text, `sign`, `preliminary`, `addendum`, `discard`, `retry`, approve or deny a pairing, and trigger failures such as a dropped socket or a Roy restart.
+Type `help` for the commands: send report text, `sign`, `preliminary`, `addendum`, `discard`, `retry`, approve, deny or `ignore` a pairing, and trigger failures such as a dropped socket or a Roy restart.
 It prints event names, ids and statuses, and never a report, a patient or a study.
 Of what a subscriber sends it prints only what Roy shows its user: the name that the subscriber pairs under, and the reason that it gives when an update fails.
 
@@ -116,7 +116,7 @@ The hub that `startHub` resolves to has Roy's controls.
 - `retry()` sends the last status change again, under the same event id.
   After an `unconfirmed` status change the other two reject until a retry is answered, since the change may have been performed.
 - `report` and `subscriber` are what Roy holds now, and `observe` reports each change of them.
-- `fail` has the failures: `dropSockets`, `dropOnNextEvent`, `offline`, `wrongHubProof`, `forgetPairing`, `expireAnswers`, `expireTokens`, `sendFrame` and `restart`.
+- `fail` has the failures: `dropSockets`, `dropOnNextEvent`, `offline`, `wrongHubProof`, `forgetPairing`, `expirePairingRequests`, `expireAnswers`, `expireTokens`, `sendFrame` and `restart`.
 - `close()` stops the hub.
 
 [Testing in Node](docs/client.md#in-node) shows the client and `startHub` together in one test, without a browser.
