@@ -111,16 +111,15 @@ test("a request that names the window of the subscription replaces it without a 
   expect(again.frames).toEqual([]);
 });
 
-test("a subscription whose socket has not opened holds the topic, for 60 seconds", async () => {
+test("a subscription whose socket has not opened holds the topic, for 5 seconds", async () => {
   await start();
   const { access_token: token } = await startSession(hub, await pair(hub));
-  const status = async (form: Record<string, string> = {}) =>
-    (await request(hub, hub.url, { token, form: { ...subscribeForm(), ...form } })).status;
-  expect(await status({ "roy.window": "window-1" })).toBe(202);
-  expect(await status()).toBe(409);
-  expect(await status({ "roy.window": "window-1" })).toBe(202);
+  const status = async () => (await request(hub, hub.url, { token, form: subscribeForm() })).status;
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.advanceTimersByTime(60_000);
+  expect(await status()).toBe(202);
+  vi.advanceTimersByTime(4999);
+  expect(await status()).toBe(409);
+  vi.advanceTimersByTime(1);
   expect(await status()).toBe(202);
 });
 
@@ -204,7 +203,7 @@ test("a socket address that is not used in time stops working", async () => {
   const response = await request(hub, hub.url, { token, form: subscribeForm() });
   const { "hub.channel.endpoint": endpoint } = await answer<SubscribeResponse>(response);
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.advanceTimersByTime(60_000);
+  vi.advanceTimersByTime(5000);
   await expect(openSocket(endpoint).opened).rejects.toThrow("404");
 });
 

@@ -259,7 +259,8 @@ The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessa
 
 The subscriber opens that address as given.
 The address is the credential, so the socket carries no token.
-An address accepts one socket, within 60 seconds of the answer that gave it.
+An address accepts one socket, within 5 seconds of the answer that gave it.
+The time is short because an unused address holds the topic, and a subscriber opens its socket at once.
 The hub answers 404 to an upgrade on an address it did not give, that was already used, or that is older than that.
 The hub confirms the subscription with the first frame on the socket, then resends the current open event if there is one.
 The resent event is the open as first broadcast, with the same `id` and the `context.versionId` of the open, which later updates may have replaced.
@@ -284,7 +285,7 @@ Forgetting a pairing also ends its tokens and its unused socket addresses, so a 
 
 A topic has one subscription at a time, whichever window or website it comes from.
 A subscription begins with the hub's 202.
-It ends when its socket ends, when the hub ends it, or when its address was not opened within the 60 seconds.
+It ends when its socket ends, when the hub ends it, or when its address was not opened within the 5 seconds.
 
 While a subscription exists, the hub answers 409 to another subscribe request, with a JSON body.
 
@@ -957,7 +958,7 @@ Event names compare without regard to case, as in FHIRcast.
 | A subscribe request while one is subscribed    | Refused with 409, unless it carries `roy.takeover` or the `roy.window` of the subscription.           |
 | Subscribe request and `denied` frame           | The request may carry `roy.window` and `roy.takeover`, and the frame `roy.reason`.                    |
 | Unsubscribe                                    | There is no `hub.mode` of `unsubscribe`. A subscriber ends its subscription by closing the socket.    |
-| Renewing a subscription                        | Not offered. Each subscribe request gives a new address, which accepts one socket within 60 seconds.  |
+| Renewing a subscription                        | Not offered. Each subscribe request gives a new address, which accepts one socket within 5 seconds.   |
 | `syncerror` from the hub                       | Not sent. FHIRcast has a hub tell the other subscribers of one that failed or went away.              |
 | An event name the hub does not know            | Accepted with 202 and not broadcast.                                                                  |
 | Who may publish an update                      | Only Roy. A subscriber's update is answered 403.                                                      |

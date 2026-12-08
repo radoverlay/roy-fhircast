@@ -47,8 +47,13 @@ export type Hub = Awaited<ReturnType<typeof startHub>>;
 const DEFAULT_PORT = 44769;
 const HUB_PATH = "/hub";
 const SOCKET_PATH = `${HUB_PATH}/ws/`;
-/** How long a hub nonce and an unused socket address last. */
-const PENDING_LIFETIME_MS = 60_000;
+/** How long a hub nonce waits for its confirmation. */
+const NONCE_LIFETIME_MS = 60_000;
+/**
+ * How long a socket address waits for its socket. It holds the topic meanwhile, and a client
+ * opens it at once, so the time is short.
+ */
+const ADDRESS_LIFETIME_MS = 5000;
 
 const CONFIGURATION: Configuration = {
   eventsSupported: Object.values(EVENTS),
@@ -97,13 +102,13 @@ export async function startHub(options: HubOptions = {}) {
     policy: options.pairing ?? "approve",
     pairingTimeoutMs: options.pairingTimeoutMs ?? 60_000,
     tokenLifetimeSeconds: options.tokenLifetimeSeconds ?? 3600,
-    pendingLifetimeMs: PENDING_LIFETIME_MS,
+    pendingLifetimeMs: NONCE_LIFETIME_MS,
     describe: () => ({ "hub.url": origin() + HUB_PATH, "hub.topic": topic.id, user, app }),
   });
 
   const subscription = createSubscription({
     answerTimeoutMs,
-    pendingLifetimeMs: PENDING_LIFETIME_MS,
+    pendingLifetimeMs: ADDRESS_LIFETIME_MS,
     topicId: () => topic.id,
     log,
     emit,
