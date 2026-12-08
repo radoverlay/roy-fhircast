@@ -1,0 +1,171 @@
+import { buildEvent, parseSyncError, updateContext } from "../fhir/events.ts";
+import { EVENTS } from "../protocol/constants.ts";
+import type { AnswerFrame, EventEnvelope } from "../protocol/messages.ts";
+import { contextEntries, isSuccess, knownEvent } from "../protocol/parse.ts";
+import { type Action, actionForStatus } from "../protocol/status.ts";
+import type { Topic } from "./topic.ts";
+import type { HubEvent, Outcome, ReportState, StatusAction } from "./types.ts";
+
+/** An update that Roy published, kept while its outcome can still change. */
+type Update<A extends Action = Action> = {
+  event: EventEnvelope;
+  reportId: string;
+  action: A;
+  result: "pending" | Outcome["result"];
+  reason?: string;
+  resolve?: (outcome: Outcome) => void;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+type Options = {
+  topic: Topic;
+  broadcast: (envelope: EventEnvelope) => void;
+  answerTimeoutMs: number;
+  emit: (event: HubEvent) => void;
+};
+
+/** The report editor's side: it publishes updates and learns how each one ended. */
+export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) {
+  // Holds each update that is pending, and the current status change.
+  const updates = new Map<string, Update>();
+  let statusChange: Update<StatusAction> | undefined;
+
+  function report(): ReportState | undefined {
+    const open = topic.report;
+    if (!open) return undefined;
+    const change = statusChange?.reportId === open.id ? statusChange : undefined;
+    return {
+      id: open.id,
+      versionId: open.versionId,
+      status: open.status,
+      ...(open.text !== undefined && { text: open.text }),
+      ...(change && {
+        statusChange: {
+          eventId: change.event.id,
+          action: change.action,
+          result: change.result,
+          ...(change.reason && { reason: change.reason }),
+        },
+      }),
+    };
+  }
+
+  const emitReport = () => emit({ type: "report", report: report() });
+
+  function settle(update: Update, outcome: Outcome) {
+    if (update.result === "confirmed") return;
+    clearTimeout(update.timer);
+    update.result = outcome.result;
+    update.reason = outcome.result === "failed" ? outcome.reason : undefined;
+    update.resolve?.(outcome);
+    if (update !== statusChange) updates.delete(update.event.id);
+    else if (topic.report) emitReport();
+  }
+
+  function setStatusChange(next?: Update<StatusAction>) {
+    if (statusChange && statusChange.result !== "pending") updates.delete(statusChange.event.id);
+    statusChange = next;
+  }
+
+  function prepare<A extends Action>(action: A, text?: string): Update<A> {
+    const open = topic.report;
+    if (!open) throw new Error("No report is open.");
+    const context = updateContext({ reportId: open.id, patientId: open.patientId, action, text });
+    const versions = { versionId: open.versionId };
+    const { broadcast: event } = topic.accept(
+      buildEvent(topic.id, EVENTS.update, context, versions),
+    );
+    if (!event) throw new Error("The topic refused the update.");
+    return { event, reportId: open.id, action, result: "pending" };
+  }
+
+  function publish(update: Update): Promise<Outcome> {
+    const eventId = update.event.id;
+    updates.set(eventId, update);
+    update.result = "pending";
+    update.reason = undefined;
+    update.timer = setTimeout(
+      () => settle(update, { eventId, result: "unconfirmed" }),
+      answerTimeoutMs,
+    );
+    const outcome = new Promise<Outcome>((resolve) => {
+      update.resolve = resolve;
+    });
+    broadcast(update.event);
+    emitReport();
+    return outcome;
+  }
+
+  return {
+    report,
+
+    /** Publishes a draft. A 200 or a 202 confirms it. */
+    async sendText(text: string): Promise<Outcome> {
+      return publish(prepare("draft", text));
+    },
+
+    /** Publishes a status change, with the given text or else the current one. */
+    async setStatus(action: StatusAction, text = topic.report?.text): Promise<Outcome> {
+      const update = prepare(action, action === "discard" ? undefined : text);
+      setStatusChange(update);
+      return publish(update);
+    },
+
+    /** Publishes the failed or unconfirmed status change again, as the same event. */
+    async retry(): Promise<Outcome> {
+      if (
+        !statusChange ||
+        statusChange.reportId !== topic.report?.id ||
+        statusChange.result === "pending" ||
+        statusChange.result === "confirmed"
+      ) {
+        throw new Error("There is no status change to retry.");
+      }
+      return publish(statusChange);
+    },
+
+    answered({ id, status, message }: AnswerFrame) {
+      const update = updates.get(id);
+      if (!update) return;
+      if (!isSuccess(status)) {
+        const reason = message ?? `The subscriber answered with status ${status}.`;
+        settle(update, { eventId: id, result: "failed", reason, status });
+      } else if (update.action === "draft" || status !== 202) {
+        // A 202 says the event was only received, which does not confirm a status change.
+        settle(update, { eventId: id, result: "confirmed", by: "answer", status });
+      }
+    },
+
+    /** Roy follows each event the hub accepted from a subscriber. */
+    received(envelope: EventEnvelope) {
+      const name = knownEvent(envelope.event["hub.event"]);
+      if (name === EVENTS.syncError) {
+        const error = parseSyncError(envelope);
+        const update = error?.eventId ? updates.get(error.eventId) : statusChange;
+        if (!error || !update) return;
+        const reason = error.diagnostics ?? "The subscriber reported an error.";
+        settle(update, { eventId: update.event.id, result: "failed", reason });
+        return;
+      }
+      const closed: Record<string, unknown> | undefined =
+        name === EVENTS.close
+          ? contextEntries(envelope.event.context, "report")[0]?.resource
+          : undefined;
+      if (closed && statusChange && statusChange.reportId === closed.id) {
+        // A close that carries the new status proves the change, even if the answer was lost.
+        const change = statusChange;
+        setStatusChange();
+        if (typeof closed.status === "string" && actionForStatus(closed.status) === change.action) {
+          settle(change, { eventId: change.event.id, result: "confirmed", by: "close" });
+        }
+      } else if (statusChange && statusChange.reportId !== topic.report?.id) {
+        setStatusChange();
+      }
+      emitReport();
+    },
+
+    reset() {
+      setStatusChange();
+    },
+  };
+}
