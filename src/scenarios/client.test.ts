@@ -10,15 +10,27 @@ import type { Hub } from "../hub/hub.ts";
 import { ORIGIN } from "../hub/testing.ts";
 import { loadScenarios, scenariosFor } from "./load.ts";
 import { startStandIn } from "./roy.ts";
-import { createQueue, Divergence, run } from "./run.ts";
+import { createQueue, Divergence, run, sleep } from "./run.ts";
 import type { Intent } from "./types.ts";
 import { watchSubscriber } from "./watch.ts";
 
 // Only the wait for "nothing more arrives" is sat through, so the scenarios run side by side.
 const WAITS = { timeoutMs: 10_000, patienceMs: 10_000, quietMs: 150 };
-const POLL = { interval: 5, timeout: WAITS.timeoutMs };
 const TRYING = new Set(["connecting", "pairing", "reconnecting"]);
 const { cases } = loadScenarios().fixtures;
+
+// Not `expect.poll`, which finds no test to belong to once another of the concurrent tests
+// has ended.
+async function until(
+  holds: () => boolean,
+  otherwise: string,
+  end = Date.now() + WAITS.timeoutMs,
+): Promise<void> {
+  if (holds()) return;
+  if (Date.now() > end) throw new Divergence(otherwise);
+  await sleep(5);
+  await until(holds, otherwise, end);
+}
 
 /** A window with a page that does with the client what each step intends. */
 function clientWindow(hub: Hub, keyStore: KeyStore) {
@@ -58,7 +70,7 @@ function clientWindow(hub: Hub, keyStore: KeyStore) {
         // A link that waits for its user is asked to connect again, as from a click on the
         // button that the page shows once the link has stopped trying.
         const waiting = await link();
-        await expect.poll(() => TRYING.has(waiting.state.status), POLL).toBe(false);
+        await until(() => !TRYING.has(waiting.state.status), "the client went on trying");
         void waiting.connect({ takeOver: intent.takeOver });
         return;
       }
@@ -67,7 +79,7 @@ function clientWindow(hub: Hub, keyStore: KeyStore) {
       // The page goes away without a close, and comes back with nothing but its storage, once
       // the hub has seen its socket go.
       (await link()).disconnect();
-      await expect.poll(() => hub.subscriber, POLL).toBeUndefined();
+      await until(() => !hub.subscriber, "the hub did not see the page's socket close");
       load();
     } else if (intent.do === "open") {
       const opened = (await link()).openReport(cases[intent.case]?.facts ?? Object());
