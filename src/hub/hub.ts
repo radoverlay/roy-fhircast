@@ -288,6 +288,7 @@ export async function startHub(options: HubOptions = {}) {
     },
 
     async close() {
+      roy.reset();
       subscribers.end("The hub closed.");
       await unlisten();
     },

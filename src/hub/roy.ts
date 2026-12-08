@@ -162,8 +162,12 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       emitReport();
     },
 
+    /** Forgets the status change, and settles what is pending as not confirmed. */
     reset() {
       setStatusChange();
+      for (const update of updates.values()) {
+        settle(update, { eventId: update.event.id, result: "unconfirmed" });
+      }
     },
   };
 }

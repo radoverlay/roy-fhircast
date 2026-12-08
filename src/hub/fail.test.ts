@@ -144,8 +144,11 @@ test("a restart ends the subscriptions and gives a new, empty topic", async () =
   const subscriber = await connect(hub);
   await open(subscriber);
   const before = hub.topic;
+  const pending = hub.setStatus("sign");
+  const sign = await subscriber.event();
   const observed = watch(hub);
   hub.fail.restart();
+  expect(await pending).toEqual({ eventId: sign.id, result: "unconfirmed" });
   expect(await subscriber.next()).toEqual({
     kind: "denial",
     frame: {
