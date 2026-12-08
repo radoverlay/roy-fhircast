@@ -45,13 +45,9 @@ function tabStorage(): ConnectOptions["storage"] {
  * Connects the page to Roy: it pairs if need be, starts a session, subscribes and opens the
  * socket, and from then on reconnects on its own.
  *
- * The promise resolves once the first attempt has ended, however it ended, so that the page can
- * register its handlers on the link either way.
- * It does not reject for anything a user can cause.
- * How the attempt ended is in `link.state`, and every later change arrives through `onState`,
- * which is all a status indicator needs.
- * Show a "Connect to Roy" button, which calls `link.connect()`, in every state except
- * `connecting`, `pairing`, `connected` and `reconnecting`.
+ * Resolves once the first attempt has ended, however it ended, so that the page can register
+ * its handlers either way. How it ended is in `link.state`, and every later change arrives
+ * through `onState`. Rejects only when `app` or `user` is missing.
  */
 export async function connect(options: ConnectOptions): Promise<Link> {
   const {
