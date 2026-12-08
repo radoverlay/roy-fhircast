@@ -4,16 +4,18 @@ This document specifies the link between Roy and a subscriber.
 It is a draft, and any part of it may change.
 
 The link implements a subset of [FHIRcast 3.0.0](https://fhircast.hl7.org/) and follows the [IHE IRA](https://profiles.ihe.net/RAD/IRA/) events where practical.
-It does not claim complete conformance to FHIRcast or IRA.
+It does not claim conformance to FHIRcast or IRA.
 [Deviations from FHIRcast](#deviations-from-fhircast) lists where it deviates.
 
 ## Overview
 
 ### Terms
 
-- **Hub**: the FHIRcast hub. Roy Desktop runs it on the radiologist's machine.
+- **Hub**: the FHIRcast hub.
+  Roy Desktop runs it on the radiologist's machine.
 - **Subscriber**: a web application that connects to the hub from the browser, such as a PACS, RIS or worklist.
-- **Roy**: the report editor. It shares a process with the hub, so it publishes and receives events without the network.
+- **Roy**: the report editor.
+  It shares a process with the hub, so it publishes and receives events without the network.
 - **Client**: the browser library in this repository, which a subscriber uses to speak this protocol.
 
 ### Roles
@@ -80,8 +82,11 @@ This section is a draft and has not had an independent security review.
 Once per browser and origin.
 
 1. The subscriber sends `POST /pair` with `{ client: { name, version }, protocolVersions: [0] }`.
-2. Roy shows a prompt naming the website by its origin, which the page cannot choose. The request stays open until the user decides.
-3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding. If denied it answers 403, and with no decision in time, 408. It answers 400 to a request it cannot read, or one whose `protocolVersions` holds no version it supports.
+2. Roy shows a prompt naming the website by its origin, which the page cannot choose.
+   The request stays open until the user decides.
+3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding.
+   If denied it answers 403, and with no decision in time, 408.
+   It answers 400 to a request it cannot read, or one whose `protocolVersions` holds no version it supports.
 4. The client imports the decoded bytes as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
 
 A key that is not extractable cannot be read back out of IndexedDB, by the page or by a script injected into it later.
@@ -95,7 +100,8 @@ On every page load.
 
 1. The subscriber sends `POST /session` with `{ pairingId, clientNonce }`.
    The hub answers `{ hubNonce, hubProof }`.
-2. The client verifies `hubProof`. A failure means something else is listening on the port, and the client stops.
+2. The client verifies `hubProof`.
+   A failure means something else is listening on the port, and the client stops.
 3. The subscriber sends `POST /session/confirm` with `{ pairingId, hubNonce, clientProof, user }`.
    The hub answers `{ "hub.url", "hub.topic", access_token, expires_in, protocolVersion, user, app }`.
 4. The hub answers 401 to a `pairingId` that it does not know for this origin, in either request, and to a `clientProof` that does not verify.
@@ -115,6 +121,7 @@ Requests and answers on these endpoints are JSON, with `Content-Type: applicatio
 `user` is `{ name, email }` in both directions.
 `app` is `{ name, version }` and describes Roy, as `client` in the pair request describes the subscriber.
 `protocolVersion` is the version the hub chose from the `protocolVersions` of the pair request.
+A hub that supports several versions keeps the chosen one with the pairing.
 This document is version 0.
 
 ```json
@@ -588,10 +595,10 @@ The client takes named arguments for the known facts and writes each to its stan
 | Fact                          | Place                                                                                 |
 | ----------------------------- | ------------------------------------------------------------------------------------- |
 | Patient id                    | `Patient.identifier`, typed `MR` from `http://terminology.hl7.org/CodeSystem/v2-0203` |
-| Patient name, birth date, sex | `Patient.name`, `Patient.birthDate`, `Patient.gender`                                 |
+| Patient name, birth date, sex | `Patient.name[].text`, `Patient.birthDate`, `Patient.gender`                          |
 | Accession                     | `ImagingStudy.identifier`, typed `ACSN` from the same system                          |
 | Study instance UID            | `ImagingStudy.identifier`, system `urn:dicom:uid`, value `urn:oid:<uid>`              |
-| Modality                      | `ImagingStudy.modality`, a list of `Coding`                                           |
+| Modality                      | `ImagingStudy.modality`, each a `Coding` from the DICOM system below                  |
 | Study description             | `ImagingStudy.description`                                                            |
 | Procedure                     | `ImagingStudy.procedureCode[].text`                                                   |
 | Reason for exam               | `ImagingStudy.reasonCode[].text`                                                      |
@@ -599,6 +606,7 @@ The client takes named arguments for the known facts and writes each to its stan
 | Study date                    | `ImagingStudy.started`                                                                |
 | Report id                     | `DiagnosticReport.id` and `DiagnosticReport.identifier`                               |
 
+The `system` of a modality is `http://dicom.nema.org/resources/ontology/DCM`, and its `code` is the DICOM modality, such as `CT`.
 The report id must be a valid FHIR `id`: 1 to 64 letters, digits, hyphens and dots.
 The `id` of the `Patient` and of each `ImagingStudy` is local to the report's context, and the client makes them up, as `patient-1`, `study-1`, `study-2` and so on.
 References use the relative form, such as `Patient/patient-1`.
@@ -682,9 +690,12 @@ A 200 that arrives after the 10 seconds still confirms.
 Roy combines the answers of every subscriber that the hub sent the update to.
 
 - A 200 from any subscriber confirms the update.
-- An error status from any subscriber fails it, with that subscriber's reason. Since a subscriber without the report answers 202, an error comes from one that has it open.
+- An error status from any subscriber fails it, with that subscriber's reason.
+  Since a subscriber without the report answers 202, an error comes from one that has it open.
 - A 202 settles nothing while another subscriber has yet to answer.
-- Once every subscriber has answered and none answered 200 or an error, Roy does not wait for the 10 seconds. A status change fails at once, with the reason that no subscriber has the report open. A draft counts as received, which tells Roy that it arrived and not that it is stored.
+- Once every subscriber has answered and none answered 200 or an error, Roy does not wait for the 10 seconds.
+  A status change fails at once, with the reason that no subscriber has the report open.
+  A draft counts as received, which tells Roy that it arrived and not that it is stored.
 - An update that the hub could send to no subscriber fails at once in the same way.
 
 A subscriber that loses its socket before it answers leaves the update to the 10 seconds.
@@ -728,7 +739,7 @@ When the hub answers 401 to a request that carries the token, the client starts 
 1. The client starts a new session, waiting longer after each failed attempt.
 2. It subscribes again.
 3. The hub confirms the subscription and resends the current open event, if there is one.
-4. The client calls [get current context](#get-current-context).
+4. When the client has a report open, it calls [get current context](#get-current-context).
 
 A new session returns the same `hub.topic` for as long as the Roy session lasts.
 A different `hub.topic` means Roy restarted and the hub holds no context.
