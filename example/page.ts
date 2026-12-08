@@ -80,7 +80,7 @@ const { cases }: { cases: Record<string, { facts: Case }> } = await (
 ).json();
 /** The case on screen. The address names it, so that a reload shows the same case again. */
 let onScreen: Case | undefined;
-/** The report that this page has open at Roy. Another tab's open, or a sign, ends that. */
+/** The report that this page has open at Roy. A sign ends that, and so does a takeover. */
 let atRoy: Link["report"];
 
 const link = await connect({
@@ -99,6 +99,8 @@ const link = await connect({
 });
 
 element("connect").addEventListener("click", () => void link.connect());
+// Roy is linked to one window at a time, and only a click takes the link from another one.
+element("link-here").addEventListener("click", () => void link.connect({ takeOver: true }));
 element("forget").addEventListener("click", () => void link.forgetPairing());
 
 link.onReportText(async (text, meta) => {
@@ -160,8 +162,12 @@ function describe(state: LinkState): string {
       return state.permission === "granted"
         ? "not running"
         : "not running, or the browser blocked the call";
+    case "linked-elsewhere":
+      return "linked in another window";
     case "stopped":
-      return `stopped, ${state.reason}`;
+      return state.reason === "replaced"
+        ? "no longer linked, since another window took the link"
+        : `stopped, ${state.reason}`;
     default:
       return state.status;
   }
@@ -169,7 +175,11 @@ function describe(state: LinkState): string {
 
 function showState(state: LinkState) {
   const waiting = !["connecting", "pairing", "connected", "reconnecting"].includes(state.status);
-  element("connect").hidden = !waiting;
+  const elsewhere =
+    state.status === "linked-elsewhere" ||
+    (state.status === "stopped" && state.reason === "replaced");
+  element("connect").hidden = !waiting || elsewhere;
+  element("link-here").hidden = !elsewhere;
   element("roy-status").textContent = `Roy: ${describe(state)}`;
 }
 

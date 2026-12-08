@@ -38,7 +38,11 @@ It is for development only.
 
 Reload the page, and it connects again without a new pairing.
 The address names the case on screen, so the page shows it again and opens it at Roy again, as [reload](../docs/client.md#reload) advises.
-The page says whether the case is open at Roy, which stops being so when another tab opens a different case.
+The page says whether the case is open at Roy.
+
+Roy is linked to one window at a time.
+Open the page in a second tab, and it says that Roy is linked in another window, with a "Link this window" button.
+A click takes the link over, and the first tab then says that it is no longer linked, with the same button.
 `help` at the hub's prompt lists the rest, such as `drop` to cut the socket and `offline` to stop answering.
 
 ## On a public page
