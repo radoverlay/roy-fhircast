@@ -4,6 +4,7 @@ import { WebSocket } from "ws";
 import { EVENTS, PATHS, PROTOCOL_VERSION } from "../protocol/constants.ts";
 import type {
   App,
+  CurrentContext,
   EventEnvelope,
   PairRequest,
   PairResponse,
@@ -193,3 +194,24 @@ export async function connect(hub: Target, options: PairOptions & SubscribeOptio
 }
 
 export type TestSubscriber = Awaited<ReturnType<typeof connect>>;
+
+/** Publishes an event as a subscriber, and gives the response. */
+export function publish(
+  hub: Target,
+  session: Pick<SessionConfirmResponse, "hub.url" | "access_token">,
+  event: EventEnvelope,
+  origin?: string,
+): Promise<Response> {
+  return request(hub, session["hub.url"], { origin, token: session.access_token, json: event });
+}
+
+/** The current context, as a subscriber reads it after a reconnect. */
+export async function currentContext(
+  hub: Target,
+  session: Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "access_token">,
+): Promise<CurrentContext> {
+  const response = await request(hub, `${session["hub.url"]}/${session["hub.topic"]}`, {
+    token: session.access_token,
+  });
+  return answer(response);
+}

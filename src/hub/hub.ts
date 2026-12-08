@@ -4,12 +4,14 @@ import { text } from "node:stream/consumers";
 import { WebSocketServer } from "ws";
 import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
 import type { App, Configuration, User } from "../protocol/messages.ts";
+import { parseFrame } from "../protocol/parse.ts";
 import { originAllowed, parseJson, type Reply, send } from "./http.ts";
 import { createPairingStore } from "./pairings.ts";
+import { createRoy } from "./roy.ts";
 import { createSessions, type PairingPolicy, type Session } from "./sessions.ts";
 import { createSubscribers } from "./subscribers.ts";
 import { createTopic } from "./topic.ts";
-import type { HubEvent, LogEntry } from "./types.ts";
+import type { HubEvent, LogEntry, SubscriberInfo } from "./types.ts";
 
 export type HubOptions = {
   /** Defaults to 44769. Pass 0 for any free port. */
@@ -48,10 +50,13 @@ const CONFIGURATION: Configuration = {
   capabilities: { supportsGetCurrentContext: true },
 };
 
+const infoOf = ({ client, user }: Session): SubscriberInfo => ({ name: client.name, user });
+
 /** Starts a stand-in for Roy Desktop: the hub, and the controls of the report editor. */
 export async function startHub(options: HubOptions = {}) {
   const {
     allowedOrigins = [],
+    answerTimeoutMs = ANSWER_TIMEOUT_MS,
     user = { name: "Robin Example", email: "robin@example.org" },
     app = { name: "Roy stand-in hub", version: "0.0.0" },
     log = () => {},
@@ -74,12 +79,13 @@ export async function startHub(options: HubOptions = {}) {
   });
 
   const subscribers = createSubscribers({
-    answerTimeoutMs: options.answerTimeoutMs ?? ANSWER_TIMEOUT_MS,
+    answerTimeoutMs,
     topicId: () => topic.id,
     log,
     emit,
-    onAnswer: () => {},
+    onAnswer: (answer) => roy.answered(answer),
   });
+  const roy = createRoy({ topic, broadcast: subscribers.broadcast, answerTimeoutMs, emit });
 
   function subscribe(session: Session, form: URLSearchParams): Reply {
     const events = form.get("hub.events");
@@ -91,12 +97,29 @@ export async function startHub(options: HubOptions = {}) {
     ) {
       return { status: 400 };
     }
-    const id = subscribers.reserve({
-      info: { name: session.client.name, user: session.user },
-      events,
-    });
+    const id = subscribers.reserve({ info: infoOf(session), events });
     const endpoint = `ws://127.0.0.1:${port}${SOCKET_PATH}${id}`;
     return { status: 202, body: { "hub.channel.endpoint": endpoint } };
+  }
+
+  function publish(session: Session, body: string): Reply {
+    const frame = parseFrame(body);
+    if (frame?.kind !== "event" || frame.frame.event["hub.topic"] !== topic.id) {
+      return { status: 400 };
+    }
+    const event = frame.frame;
+    const { status, broadcast } = topic.accept(event);
+    log({ what: "published", name: event.event["hub.event"], id: event.id, status });
+    return {
+      status,
+      // The publisher has its answer before the broadcast.
+      after() {
+        emit({ type: "event", event: broadcast ?? event, status, subscriber: infoOf(session) });
+        if (!broadcast) return;
+        subscribers.broadcast(broadcast);
+        roy.received(broadcast);
+      },
+    };
   }
 
   /** The requests under `hub.url` that carry a token. */
@@ -108,7 +131,13 @@ export async function startHub(options: HubOptions = {}) {
       if (contentType.startsWith("application/x-www-form-urlencoded")) {
         return subscribe(session, new URLSearchParams(await text(request)));
       }
+      if (contentType.startsWith("application/json")) return publish(session, await text(request));
       return { status: 400 };
+    }
+    if (request.method === "GET" && path.startsWith(`${HUB_PATH}/`)) {
+      return path === `${HUB_PATH}/${topic.id}`
+        ? { status: 200, body: topic.current() }
+        : { status: 400 };
     }
     return { status: 404 };
   }
@@ -189,6 +218,10 @@ export async function startHub(options: HubOptions = {}) {
     url: origin() + HUB_PATH,
     get topic() {
       return topic.id;
+    },
+    /** The open report as Roy sees it, or undefined when none is open. */
+    get report() {
+      return roy.report();
     },
     /** The subscribers whose sockets are open. */
     get subscribers() {
