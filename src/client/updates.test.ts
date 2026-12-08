@@ -74,7 +74,7 @@ test("a draft handler that throws fails or refuses the draft, with its message",
 });
 
 test("two drafts in quick succession are stored one after the other", async () => {
-  const { hub, link } = await opened();
+  const { hub, link, received } = await opened();
   const first = gate();
   const steps: string[] = [];
   link.onReportText(async (text) => {
@@ -84,9 +84,8 @@ test("two drafts in quick succession are stored one after the other", async () =
   });
   const observed = watch(hub);
   const outcomes = [hub.sendText("eins"), hub.sendText("zwei")];
-  await expect.poll(() => steps, { interval: 2 }).toEqual(["start eins"]);
   // Both drafts have arrived, and the second waits for the first.
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await expect.poll(() => received(EVENTS.update), { interval: 2 }).toBe(2);
   expect(steps).toEqual(["start eins"]);
   expect(observed.events.filter(({ type }) => type === "answer")).toEqual([]);
 
@@ -181,18 +180,20 @@ test("a retry does not run a handler that is still running, or one that succeede
   const observed = watch(hub);
 
   // Roy gives up waiting and retries while the subscriber is still signing.
-  const unconfirmed = await hub.setStatus("sign", "Befund");
-  expect(unconfirmed).toEqual({ eventId: unconfirmed.eventId, result: "unconfirmed" });
-  const retried = hub.retry();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const { eventId, result } = await hub.setStatus("sign", "Befund");
+  expect(result).toBe("unconfirmed");
+  void hub.retry();
+  await expect.poll(() => connected.received(EVENTS.update), { interval: 2 }).toBe(2);
   expect(runs).toBe(1);
 
-  signing.open();
-  expect(await retried).toMatchObject({ eventId: unconfirmed.eventId, result: "confirmed" });
   // The sign and its retry are each answered, and the report is closed once.
+  connected.socket.sent.length = 0;
+  signing.open();
+  const answer = { id: eventId, status: 200 };
+  await expect
+    .poll(() => connected.socket.sent.slice(0, 2), { interval: 2 })
+    .toEqual([answer, answer]);
   await expect.poll(() => connected.link.report).toBeUndefined();
-  await observed.next("answer");
-  await observed.next("answer");
   expect(runs).toBe(1);
   expect(observed.events.filter(({ type }) => type === "event")).toHaveLength(1);
 });

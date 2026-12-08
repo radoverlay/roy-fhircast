@@ -4,7 +4,8 @@ import { afterEach, expect } from "vitest";
 import { WebSocket } from "ws";
 import type { Case } from "../fhir/build.ts";
 import { type Hub, type HubOptions, startHub } from "../hub/hub.ts";
-import { ORIGIN } from "../hub/testing.ts";
+import { ORIGIN, watch } from "../hub/testing.ts";
+import type { LogEntry } from "../protocol/log.ts";
 import { memoryKeyStore } from "./keys.ts";
 import { connect } from "./link.ts";
 import type { Fetch } from "./loopback.ts";
@@ -77,6 +78,7 @@ export async function connectClient(
   const browser = browserFetch();
   const socket = browserWebSocket();
   const states: LinkState[] = [];
+  const entries: LogEntry[] = [];
   const waiting: { status: Status; resolve: (state: LinkState) => void }[] = [];
   const keyStore = overrides.keyStore ?? memoryKeyStore();
   const link = await connect({
@@ -89,6 +91,10 @@ export async function connectClient(
     reconnect: { initialMs: 10, maxMs: 40 },
     ...overrides,
     keyStore,
+    log(entry) {
+      entries.push(entry);
+      overrides.log?.(entry);
+    },
     onState(state) {
       states.push(state);
       overrides.onState?.(state);
@@ -107,6 +113,9 @@ export async function connectClient(
     /** Every state so far, in order. */
     states,
     statuses: () => states.map(({ status }) => status),
+    /** How many events of this name have reached the client. */
+    received: (name: string) =>
+      entries.filter((entry) => entry.what === "event" && entry.name === name).length,
     /** Resolves with the next state of this status, or at once when it is the current one. */
     state: (status: Status) =>
       link.state.status === status
@@ -172,8 +181,11 @@ export const CASE: Case = {
   studies: [{ accession: "ACC-0001", modalities: ["CT"], description: "CT Thorax" }],
 };
 
-/** Opens a report, and waits until the client holds the version of the hub's broadcast. */
+/** Opens a report, and waits until the hub has the client's answer to the broadcast. */
 export async function openReport({ link }: TestClient, hub: Hub, facts: Case = CASE) {
+  const observed = watch(hub);
   await link.openReport(facts);
-  await expect.poll(() => link.report?.versionId, { interval: 2 }).toBe(hub.report?.versionId);
+  await observed.next("answer");
+  observed.stop();
+  expect(link.report?.versionId).toBe(hub.report?.versionId);
 }
