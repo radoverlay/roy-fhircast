@@ -389,7 +389,7 @@ Bundle entries use `PUT` with `request.url`.
 The resource is abbreviated here.
 The report to act on is the Bundle entry whose resource is a `DiagnosticReport` with the `id` that the `report` reference names.
 
-The subscriber must accept a draft at any time while the report is open.
+The subscriber must accept a draft at any time while the report is open, until it has performed a status change for it.
 It answers 200 to a draft once the text is stored, or 202 if it only received it.
 How often Roy sends one is Roy's choice and not part of this protocol.
 
@@ -638,7 +638,21 @@ Roy combines the answers of every subscriber that the hub sent the update to.
 A subscriber that loses its socket before it answers leaves the update to the 10 seconds.
 A 200 that follows a failure still confirms, as one that follows the 10 seconds does.
 
+### One status change at a time
+
+Roy publishes no update while a status change is pending, neither a second status change nor a draft.
+It publishes again once the status change is confirmed, has failed, or was not confirmed in time.
+
+After a subscriber has answered 200 to a status change, it answers 409 to every later update for that report, until the report is closed.
+An update that was already on its way must not be performed on a report whose status has changed.
+Otherwise a draft could be stored as `partial` over a signed report, or a second sign under another `id` could make a second final report.
+The subscriber never passes such an update to its backend.
+
 ### Retry
+
+A retry is allowed only while the status event is still the latest update for the open report.
+After any newer update the same event again would bring back the text of before, so Roy then publishes a new status change, with a new `id`.
+While a retry is allowed, Roy retries and does not publish the same status change under a new `id`, since only a repeated `id` lets the subscriber find a duplicate.
 
 A retry reuses the same event `id`.
 It is the same event again, with the same `context.versionId` and `context.priorVersionId`, so the subscriber checks for a repeated `id` before it compares versions.

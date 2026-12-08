@@ -49,6 +49,8 @@ type OpenReport = {
   facts: Case;
   /** The content version, which the hub assigns when it broadcasts the open. */
   versionId?: string;
+  /** The id of the status event that was performed for this report, after which it only closes. */
+  changedBy?: string;
   opened: Deferred;
   closed: Deferred;
 };
@@ -180,6 +182,9 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     const report = atHub;
     // Received only: the report is not open here, and another subscriber may have it open.
     if (report?.facts.report.id !== reportId) return answer(202);
+    // A draft or a second status change that was on its way must not land on a report whose
+    // status change is done, such as a draft over a signed report.
+    if (report.changedBy) return answer(409, "The status of the report has already changed.");
     // A retry repeats its versions too, so they are compared on the first delivery only.
     if (priorVersionId === report.versionId || handled.has(event.id)) report.versionId = versionId;
     else if (!(await refresh(report))) return answer(202);
@@ -207,13 +212,16 @@ export function createReports({ connected, topic, publish, current, log }: Conne
     }
     remember(handled, event.id, true);
     // The subscriber has now stored this much, which a later open or close carries.
-    report.facts.report.status = statusForAction(action);
-    if (text !== undefined) report.facts.report.text = text;
+    // The page may have opened the same report again while the handler ran.
+    for (const open of new Set([report, atHub, wanted])) {
+      if (open?.facts.report.id !== reportId) continue;
+      open.facts.report.status = statusForAction(action);
+      if (text !== undefined) open.facts.report.text = text;
+      if (action !== "draft") open.changedBy = event.id;
+    }
     answer(200);
-    if (action === "draft") return;
     // A status change that succeeded ends with a close that carries the stored status.
-    if (wanted === report) wanted = undefined;
-    void reconcile();
+    if (action !== "draft" && wanted?.facts.report.id === reportId) replaceWanted(undefined);
   }
 
   /** Lets go of a report that the page replaced before the hub had it. */

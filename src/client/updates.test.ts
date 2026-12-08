@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { buildCase } from "../fhir/build.ts";
-import { buildEvent, closeContext, openContext } from "../fhir/events.ts";
+import { buildEvent, closeContext, openContext, updateContext } from "../fhir/events.ts";
 import type { Hub } from "../hub/hub.ts";
 import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
@@ -208,6 +208,59 @@ test("a retry does not run a handler that is still running, or one that succeede
   await expect.poll(() => connected.link.report).toBeUndefined();
   expect(runs).toBe(1);
   expect(observed.events.filter(({ type }) => type === "event")).toHaveLength(1);
+});
+
+test("once a status change succeeded, the report takes no later update", async () => {
+  const { hub, link, socket, received } = await opened();
+  const signing = gate();
+  const texts: string[] = [];
+  let signs = 0;
+  link.onReportText((text) => void texts.push(text));
+  link.onReportStatus(async () => {
+    signs++;
+    await signing.passed;
+  });
+  const sign = hub.setStatus("sign", "Befund");
+  await expect.poll(() => received(EVENTS.update), { interval: 2 }).toBe(1);
+
+  // A draft and a second sign that were already on their way arrive behind the sign.
+  const late = (["draft", "sign"] as const).map((action, index) => {
+    const facts = { reportId: "report-1", patientId: "patient-1", action, text: "zu spät" };
+    const made = { versionId: `late-${index + 1}`, priorVersionId: `late-${index}` };
+    return buildEvent(hub.topic, EVENTS.update, updateContext(facts), made);
+  });
+  if (late[0]) late[0].event["context.priorVersionId"] = hub.report?.versionId;
+  for (const event of late) socket.deliver(event);
+  signing.open();
+
+  expect(await sign).toMatchObject({ result: "confirmed" });
+  const refusals = late.map(({ id }) => ({ id, status: 409 }));
+  await expect
+    .poll(() => socket.sent.filter((frame) => late.some(({ id }) => Object(frame).id === id)))
+    .toMatchObject(refusals);
+  expect(texts).toEqual([]);
+  expect(signs).toBe(1);
+  await expect.poll(() => link.report).toBeUndefined();
+});
+
+test("a report opened again while it is signed is still closed with the new status", async () => {
+  const { hub, link } = await opened();
+  const signing = gate();
+  link.onReportStatus(() => signing.passed);
+  const observed = watch(hub);
+  const sign = hub.setStatus("sign", "Befund");
+  await observed.next("report");
+  await link.openReport(CASE);
+  signing.open();
+
+  expect(await sign).toMatchObject({ result: "confirmed" });
+  await expect.poll(() => hub.report).toBeUndefined();
+  const closes = observed.events.flatMap((event) =>
+    event.type === "event" && event.event.event["hub.event"] === EVENTS.close ? [event.event] : [],
+  );
+  expect(closes).toMatchObject([
+    { event: { context: [{ key: "report", resource: { status: "final" } }, {}, {}] } },
+  ]);
 });
 
 test("an update for a report that this link does not have open is only received", async () => {

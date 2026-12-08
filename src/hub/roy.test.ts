@@ -152,11 +152,11 @@ test("a 200 to a sign confirms it", async () => {
 
 test("a status change carries the current text, and a discard carries none", async () => {
   await start();
-  void hub.setStatus("preliminary");
-  expect(parseUpdate(await subscriber.event())).toMatchObject({
-    action: "preliminary",
-    text: "Vorbefund",
-  });
+  const preliminary = hub.setStatus("preliminary");
+  const first = await subscriber.event();
+  expect(parseUpdate(first)).toMatchObject({ action: "preliminary", text: "Vorbefund" });
+  subscriber.answer(first.id, 500);
+  await preliminary;
   void hub.setStatus("discard");
   const discard = parseUpdate(await subscriber.event());
   expect(discard?.action).toBe("discard");
@@ -290,6 +290,42 @@ test("an unconfirmed change is retried as the same event, and then confirmed", a
   subscriber.answer(event.id);
   expect(await second).toMatchObject({ eventId: event.id, result: "confirmed", by: "answer" });
   await expect(hub.retry()).rejects.toThrow("There is no status change to retry.");
+});
+
+test("while a status change is pending Roy publishes nothing else", async () => {
+  await start();
+  const sign = hub.setStatus("sign");
+  const event = await subscriber.event();
+  await expect(hub.setStatus("sign")).rejects.toThrow("A status change is pending.");
+  await expect(hub.sendText("Befund")).rejects.toThrow("A status change is pending.");
+  expect(subscriber.frames).toEqual([]);
+  expect(hub.report?.versionId).toBe(event.event["context.versionId"]);
+
+  subscriber.answer(event.id, 500);
+  await sign;
+  const draft = hub.sendText("Befund");
+  subscriber.answer((await subscriber.event()).id);
+  expect(await draft).toMatchObject({ result: "confirmed" });
+});
+
+test("a retry is refused once a newer update followed the status change", async () => {
+  await start();
+  const sign = hub.setStatus("sign", "alt");
+  const event = await subscriber.event();
+  subscriber.answer(event.id, 500);
+  await sign;
+  const draft = hub.sendText("neu");
+  subscriber.answer((await subscriber.event()).id);
+  await draft;
+
+  // The same event again would sign the old text.
+  await expect(hub.retry()).rejects.toThrow("A newer update followed the status change");
+  const again = hub.setStatus("sign");
+  const second = await subscriber.event();
+  expect(second.id).not.toBe(event.id);
+  expect(parseUpdate(second)).toMatchObject({ action: "sign", text: "neu" });
+  subscriber.answer(second.id);
+  expect(await again).toMatchObject({ result: "confirmed" });
 });
 
 test("a late 200 still confirms a change that was not confirmed in time", async () => {

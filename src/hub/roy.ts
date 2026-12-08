@@ -74,6 +74,9 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
   function prepare<A extends Action>(action: A, text?: string): Update<A> {
     const open = topic.report;
     if (!open) throw new Error("No report is open.");
+    // One status change at a time: a second one would be performed as well, and a draft
+    // behind it could land on a report that is already signed.
+    if (statusChange?.result === "pending") throw new Error("A status change is pending.");
     const context = updateContext({ reportId: open.id, patientId: open.patientId, action, text });
     const versions = { versionId: open.versionId };
     const { broadcast: event } = topic.accept(
@@ -136,6 +139,10 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
         statusChange.result === "confirmed"
       ) {
         throw new Error("There is no status change to retry.");
+      }
+      // The same event again would bring back the text and the status of before.
+      if (statusChange.event.event["context.versionId"] !== topic.report.versionId) {
+        throw new Error("A newer update followed the status change, so it cannot be retried.");
       }
       return publish(statusChange);
     },
