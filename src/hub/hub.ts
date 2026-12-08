@@ -2,7 +2,13 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { WebSocketServer } from "ws";
 import { ANSWER_TIMEOUT_MS, EVENTS, PATHS } from "../protocol/constants.ts";
-import type { App, Configuration, EventEnvelope, User } from "../protocol/messages.ts";
+import type {
+  App,
+  Configuration,
+  EventEnvelope,
+  SubscribeRefusal,
+  User,
+} from "../protocol/messages.ts";
 import { knownEvent, parseFrame, parseJson } from "../protocol/parse.ts";
 import { MAX_BODY_BYTES, originAllowed, readBody, type Reply, send } from "./http.ts";
 import { createPairingStore } from "./pairings.ts";
@@ -51,6 +57,11 @@ const CONFIGURATION: Configuration = {
   fhirVersion: "R4",
   getCurrentSupport: true,
   capabilities: { supportsGetCurrentContext: true },
+};
+
+const TAKEN: SubscribeRefusal = {
+  "roy.reason": "taken",
+  "hub.reason": "The topic already has a subscription.",
 };
 
 // Taken as text, since a URL parser throws on a path such as `//`.
@@ -112,7 +123,12 @@ export async function startHub(options: HubOptions = {}) {
       return { status: 400 };
     }
     const { origin: from, pairingId } = session;
-    const id = subscribers.reserve({ info: infoOf(session), events, origin: from, pairingId });
+    const window = form.get("roy.window") || undefined;
+    const id = subscribers.reserve(
+      { info: infoOf(session), events, origin: from, pairingId, window },
+      form.get("roy.takeover") === "true",
+    );
+    if (!id) return { status: 409, body: TAKEN };
     const endpoint = `ws://127.0.0.1:${port}${SOCKET_PATH}${id}`;
     return { status: 202, body: { "hub.channel.endpoint": endpoint } };
   }
@@ -123,8 +139,7 @@ export async function startHub(options: HubOptions = {}) {
       return { status: 400 };
     }
     const event = frame.frame;
-    // In this version only Roy publishes updates, so a subscriber cannot change the report
-    // that another subscriber is asked to store or sign.
+    // In this version only Roy publishes updates.
     const refused = knownEvent(event.event["hub.event"]) === EVENTS.update;
     const { status, broadcast }: { status: number; broadcast?: EventEnvelope } = refused
       ? { status: 403 }
@@ -276,9 +291,9 @@ export async function startHub(options: HubOptions = {}) {
     get report() {
       return roy.report();
     },
-    /** The subscribers whose sockets are open. */
-    get subscribers() {
-      return subscribers.list();
+    /** The subscriber whose socket is open, if there is one. */
+    get subscriber() {
+      return subscribers.current();
     },
 
     /** Roy publishes a draft of the report text. A 200 or a 202 confirms it. */
@@ -308,9 +323,9 @@ export async function startHub(options: HubOptions = {}) {
 
     /** Failures to inject, for testing how a subscriber recovers. */
     fail: {
-      /** Cuts every socket now, as a lost connection would. */
+      /** Cuts the socket now, as a lost connection would. */
       dropSockets: () => subscribers.drop(),
-      /** Cuts the sockets that receive the next event, right after it is sent and unanswered. */
+      /** Cuts the socket that receives the next event, right after it is sent and unanswered. */
       dropOnNextEvent: () => subscribers.dropOnNextEvent(),
       /** While offline the hub refuses connections, as when Roy is not running. */
       offline: async (on: boolean) => {
@@ -321,8 +336,8 @@ export async function startHub(options: HubOptions = {}) {
       /** While set, the session answer carries a `hubProof` that does not verify. */
       wrongHubProof: (on: boolean) => sessions.setWrongHubProof(on),
       /**
-       * Forgets one pairing, or all of them: its subscriptions end, and the next session
-       * answers 401.
+       * Forgets one pairing, or all of them: a subscription under it ends, and the next
+       * session answers 401.
        */
       forgetPairing: (pairingId?: string) => {
         sessions.forget(pairingId);
@@ -338,9 +353,9 @@ export async function startHub(options: HubOptions = {}) {
       },
       /** Every token stops working now. Open sockets stay. */
       expireTokens: () => sessions.reset(),
-      /** Sends every subscriber a frame of the caller's making, to test what it tolerates. */
+      /** Sends the subscriber a frame of the caller's making, to test what it tolerates. */
       sendFrame: (frame: unknown) => subscribers.sendFrame(frame),
-      /** Roy restarts: subscriptions end, and the next session has a new, empty topic. */
+      /** Roy restarts: the subscription ends, and the next session has a new, empty topic. */
       restart: () => {
         subscribers.end("The Roy session ended.");
         sessions.reset();

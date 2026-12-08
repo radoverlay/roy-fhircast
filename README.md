@@ -115,7 +115,7 @@ The hub that `startHub` resolves to has Roy's controls.
 - `sendText(text)` and `setStatus(action, text)` send an update and resolve to its outcome: `confirmed`, `failed` with a `reason`, or `unconfirmed`.
 - `retry()` sends the last status change again, under the same event id.
   After an `unconfirmed` status change the other two reject until a retry is answered, since the change may have been performed.
-- `report` and `subscribers` are what Roy holds now, and `observe` reports each change of them.
+- `report` and `subscriber` are what Roy holds now, and `observe` reports each change of them.
 - `fail` has the failures: `dropSockets`, `dropOnNextEvent`, `offline`, `wrongHubProof`, `forgetPairing`, `expireAnswers`, `expireTokens`, `sendFrame` and `restart`.
 - `close()` stops the hub.
 

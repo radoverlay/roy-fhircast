@@ -33,8 +33,8 @@ const isStatusChange = (update: Update): update is Update<StatusAction> =>
 
 type Options = {
   topic: Topic;
-  /** Sends the event to the subscribers, and gives how many it was sent to. */
-  broadcast: (envelope: EventEnvelope) => number;
+  /** Sends the event to the subscriber, and gives whether there was one to send it to. */
+  broadcast: (envelope: EventEnvelope) => boolean;
   answerTimeoutMs: number;
   emit: (event: HubEvent) => void;
 };
@@ -147,7 +147,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
     const outcome = new Promise<Outcome>((resolve) => {
       update.resolve = resolve;
     });
-    update.sent = broadcast(update.event);
+    update.sent = Number(broadcast(update.event));
     update.awaited = update.sent;
     emitReport();
     if (update.sent === 0) onlyReceived(update);

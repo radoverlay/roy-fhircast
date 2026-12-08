@@ -185,7 +185,7 @@ function follow(label: string, outcome: Promise<Outcome>) {
 function showState() {
   const { report } = hub;
   print(`topic ${hub.topic}`);
-  print(`subscribers: ${hub.subscribers.map(({ name }) => name).join(", ") || "none"}`);
+  print(`subscriber: ${hub.subscriber?.name ?? "none"}`);
   if (!report) return print("no report is open");
   const { id, versionId, status, text = "", statusChange } = report;
   print(`report ${id}, version ${versionId}, status ${status}, ${text.length} characters`);
@@ -216,7 +216,7 @@ let pasted: string[] | undefined;
 let wrongProof = false;
 
 const commands: Record<string, { help: string; run: (argument: string) => unknown }> = {
-  state: { help: "show the topic, the subscribers and the open report", run: showState },
+  state: { help: "show the topic, the subscriber and the open report", run: showState },
   text: {
     help: "<text>: send one line of report text as a draft",
     run: (text) =>
@@ -243,7 +243,7 @@ const commands: Record<string, { help: string; run: (argument: string) => unknow
   },
   approve: { help: "approve the oldest pending pairing", run: () => decisions.shift()?.(true) },
   deny: { help: "deny the oldest pending pairing", run: () => decisions.shift()?.(false) },
-  drop: { help: "cut every socket now", run: hub.fail.dropSockets },
+  drop: { help: "cut the socket now", run: hub.fail.dropSockets },
   "drop-next": { help: "cut the socket right after the next event", run: hub.fail.dropOnNextEvent },
   offline: {
     help: "refuse connections, as when Roy is not running",

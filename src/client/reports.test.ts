@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildCase, type Case } from "../fhir/build.ts";
 import { buildEvent, closeContext, openContext } from "../fhir/events.ts";
-import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
+import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { HubError } from "./session.ts";
 import { CASE, openReport, useHub } from "./testing.ts";
@@ -200,11 +200,11 @@ test("an expired token is replaced by a new session, and the event is sent again
   expect(statuses()).not.toContain("reconnecting");
 });
 
-test("the report is let go when another subscriber opens another one, or closes it", async () => {
+test("the report is let go when an open or a close that the link did not publish replaces it", async () => {
   const hub = await start();
   const reports: Link["report"][] = [];
   const mine = await client({ onReport: (report) => void reports.push(report) });
-  const other = await connectRaw(hub, { client: { name: "Other Viewer", version: "1.0.0" } });
+  const other = { session: await startSession(hub, await pair(hub)) };
   const elsewhere = (name: typeof EVENTS.open | typeof EVENTS.close, reportId: string) => {
     const resources = buildCase({ ...CASE, report: { id: reportId } });
     const context =
@@ -215,7 +215,7 @@ test("the report is let go when another subscriber opens another one, or closes 
   await openReport(mine, hub);
   await elsewhere(EVENTS.open, "report-2");
   await expect.poll(() => mine.link.report).toBeUndefined();
-  // The page closes what it no longer has, and the other subscriber's report stays open.
+  // The page closes what it no longer has, and the other report stays open.
   await mine.link.closeReport();
   expect(hub.report?.id).toBe("report-2");
 
@@ -228,5 +228,4 @@ test("the report is let go when another subscriber opens another one, or closes 
     "report-1",
     undefined,
   ]);
-  await other.close();
 });

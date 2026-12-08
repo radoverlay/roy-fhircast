@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { buildCase } from "../fhir/build.ts";
 import { buildEvent, openContext } from "../fhir/events.ts";
 import type { Hub } from "../hub/hub.ts";
-import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
+import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { memoryKeyStore } from "./keys.ts";
 import { memoryStorage } from "./node.ts";
@@ -91,6 +91,7 @@ test.each(["draft", "sign"] as const)(
 test("a tab never takes a report that it did not open itself", async () => {
   const { hub, kept, first } = await tab();
   first.link.disconnect();
+  await expect.poll(() => hub.subscriber).toBeUndefined();
   const published = eventsOf(hub);
   const observed = watch(hub);
 
@@ -102,33 +103,34 @@ test("a tab never takes a report that it did not open itself", async () => {
   expect(published()).toEqual([]);
 });
 
-test("a link never takes a report that another link of its tab opens", async () => {
+test("a link never takes a report that another link of its tab opened", async () => {
   const hub = await start();
-  // Same-origin frames of one tab share the pairing and the tab's storage.
+  // Same-origin frames of one tab share the pairing and the tab's storage, so they are one
+  // window to the hub, and the later one replaces the subscription of the earlier.
   const kept = { keyStore: memoryKeyStore(), storage: memoryStorage() };
   const idle = await client(kept);
   const other = await client(kept);
-  const observed = watch(hub);
-  await other.link.openReport(CASE);
+  await idle.state("stopped");
+  await openReport(other, hub);
 
-  const answers = [await observed.next("answer"), await observed.next("answer")];
-  expect(new Set(answers.map((answer) => answer.status))).toEqual(new Set([200, 202]));
+  const observed = watch(hub);
+  await idle.link.connect();
+  expect(await observed.next("answer")).toMatchObject({ eventName: EVENTS.open, status: 202 });
   expect(idle.link.report).toBeUndefined();
-  expect(other.link.report?.id).toBe("report-1");
+  expect(other.link.state).toEqual({ status: "stopped", reason: "replaced" });
 });
 
 test("a report that the page closed is not found again after a reload", async () => {
   const { hub, kept, first } = await tab();
   await first.link.closeReport();
   first.link.disconnect();
-  // Another subscriber publishes an open under no id that this tab knows.
-  const other = await connectRaw(hub, { client: { name: "Other Viewer", version: "1.0.0" } });
+  // Another window publishes an open under no id that this tab knows.
+  const other = { session: await startSession(hub, await pair(hub)) };
   await publish(
     hub,
     other.session,
     buildEvent(hub.topic, EVENTS.open, openContext(buildCase(CASE))),
   );
-  await other.close();
 
   const observed = watch(hub);
   const { link } = await client(kept);

@@ -67,7 +67,7 @@ function clientPage(hub: Hub) {
       // The page goes away without a close, and comes back with nothing but its storage, once
       // the hub has seen its socket go.
       (await link()).disconnect();
-      await expect.poll(() => hub.subscribers, POLL).toEqual([]);
+      await expect.poll(() => hub.subscriber, POLL).toBeUndefined();
       load();
     } else if (intent.do === "open") {
       const opened = (await link()).openReport(cases[intent.case]?.facts ?? Object());

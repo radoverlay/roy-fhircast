@@ -41,8 +41,100 @@ test("a subscription gives an unguessable socket address and is confirmed on it"
     "hub.events": ALL_EVENTS,
     "hub.lease_seconds": 86_400,
   });
-  const second = await subscribe(hub, subscriber.session);
-  expect(second.endpoint).not.toBe(subscriber.endpoint);
+});
+
+const TAKEN = { "roy.reason": "taken", "hub.reason": "The topic already has a subscription." };
+
+const REPLACED = {
+  kind: "denial",
+  frame: {
+    "hub.mode": "denied",
+    "hub.topic": expect.any(String),
+    "hub.events": ALL_EVENTS,
+    "hub.reason": "Another subscription replaced this one.",
+    "roy.reason": "replaced",
+  },
+};
+
+test("a topic has one subscription, and another request is refused with 409", async () => {
+  await start();
+  const first = await connect(hub);
+  const { session } = first;
+  const refused = (form: Record<string, string>) =>
+    request(hub, hub.url, { token: session.access_token, form });
+  const again = await refused(subscribeForm());
+  expect(again.status).toBe(409);
+  expect(await again.json()).toEqual(TAKEN);
+  // Whichever website it comes from, and whatever window it names.
+  const other = await startSession(hub, await pair(hub, { origin: "http://localhost:9999" }), {
+    origin: "http://localhost:9999",
+  });
+  await expect(subscribe(hub, other, { origin: "http://localhost:9999" })).rejects.toThrow("409");
+  expect((await refused({ ...subscribeForm(), "roy.window": "window-2" })).status).toBe(409);
+  expect((await refused({ ...subscribeForm(), "roy.takeover": "false" })).status).toBe(409);
+  // A request that the hub cannot read is answered 400 all the same.
+  expect((await refused({ ...subscribeForm(), "hub.events": "" })).status).toBe(400);
+  expect(first.frames).toEqual([]);
+
+  await first.close();
+  await expect.poll(() => hub.subscriber).toBeUndefined();
+  expect((await subscribe(hub, session)).confirmation["hub.topic"]).toBe(hub.topic);
+});
+
+test("a takeover replaces the subscription, which gets a denial frame", async () => {
+  await start();
+  const first = await connect(hub, { client: { name: "Example Worklist", version: "1" } });
+  const second = await connect(hub, {
+    client: { name: "Example Viewer", version: "1" },
+    takeOver: true,
+  });
+  expect(await first.next()).toEqual(REPLACED);
+  await first.closed;
+  expect(hub.subscriber?.name).toBe("Example Viewer");
+  expect(second.frames).toEqual([]);
+  // The replaced one is refused like any other, and can take the topic back.
+  await expect(subscribe(hub, first.session)).rejects.toThrow("409");
+  await subscribe(hub, first.session, { takeOver: true });
+  expect(await second.next()).toEqual(REPLACED);
+  expect(hub.subscriber?.name).toBe("Example Worklist");
+});
+
+test("a request that names the window of the subscription replaces it without a takeover", async () => {
+  await start();
+  const first = await connect(hub, { window: "window-1" });
+  // As after a reload, before the hub has seen the socket of the page before it close.
+  const again = await subscribe(hub, first.session, { window: "window-1" });
+  expect(await first.next()).toEqual(REPLACED);
+  await first.closed;
+  expect(hub.subscriber).toBeDefined();
+  await expect(subscribe(hub, first.session, { window: "window-2" })).rejects.toThrow("409");
+  expect(again.frames).toEqual([]);
+});
+
+test("a subscription whose socket has not opened holds the topic, for 60 seconds", async () => {
+  await start();
+  const { access_token: token } = await startSession(hub, await pair(hub));
+  const status = async (form: Record<string, string> = {}) =>
+    (await request(hub, hub.url, { token, form: { ...subscribeForm(), ...form } })).status;
+  expect(await status({ "roy.window": "window-1" })).toBe(202);
+  expect(await status()).toBe(409);
+  expect(await status({ "roy.window": "window-1" })).toBe(202);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.advanceTimersByTime(60_000);
+  expect(await status()).toBe(202);
+});
+
+test("an address stops working once another subscription has taken the topic", async () => {
+  await start();
+  const { access_token: token } = await startSession(hub, await pair(hub));
+  const endpoint = async () => {
+    const form = { ...subscribeForm(), "roy.takeover": "true" };
+    const response = await request(hub, hub.url, { token, form });
+    return (await answer<SubscribeResponse>(response))["hub.channel.endpoint"];
+  };
+  const earlier = await endpoint();
+  await openSocket(await endpoint()).opened;
+  await expect(openSocket(earlier).opened).rejects.toThrow("404");
 });
 
 test("subscribing needs a valid token", async () => {
@@ -76,7 +168,8 @@ test("a socket address works once, and only from an allowed origin", async () =>
   await start();
   const { access_token: token } = await startSession(hub, await pair(hub));
   const endpoint = async () => {
-    const response = await request(hub, hub.url, { token, form: subscribeForm() });
+    const form = { ...subscribeForm(), "roy.window": "window-1" };
+    const response = await request(hub, hub.url, { token, form });
     return (await answer<SubscribeResponse>(response))["hub.channel.endpoint"];
   };
   const refused = openSocket(await endpoint(), "https://other.example.org");
@@ -126,7 +219,7 @@ test("a frame over 1 MiB closes the socket", async () => {
   const subscriber = await connect(hub);
   subscriber.socket.send("x".repeat(MAX_BODY_BYTES + 1));
   await subscriber.closed;
-  await expect.poll(() => hub.subscribers).toEqual([]);
+  await expect.poll(() => hub.subscriber).toBeUndefined();
 });
 
 test("observers see subscribers connect and disconnect", async () => {
@@ -136,7 +229,7 @@ test("observers see subscribers connect and disconnect", async () => {
   const user = { name: "Kim Example", email: "kim@example.org" };
   const subscriber = await connect(hub, { client: { name: "Example Viewer", version: "2" } });
   const info = { name: "Example Viewer", user };
-  expect(hub.subscribers).toEqual([info]);
+  expect(hub.subscriber).toEqual(info);
   await subscriber.close();
   await expect
     .poll(() => seen)
@@ -144,7 +237,7 @@ test("observers see subscribers connect and disconnect", async () => {
       { type: "connect", subscriber: info },
       { type: "disconnect", subscriber: info },
     ]);
-  expect(hub.subscribers).toEqual([]);
+  expect(hub.subscriber).toBeUndefined();
 });
 
 test("closing the hub ends each subscription with a denial frame", async () => {

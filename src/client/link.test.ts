@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { watch } from "../hub/testing.ts";
+import { memoryStorage } from "./node.ts";
 import { CLIENT_APP, CLIENT_USER, useHub } from "./testing.ts";
 
 const { start, client } = useHub();
@@ -22,7 +23,7 @@ test("the first connection pairs, starts a session and subscribes", async () => 
   ]);
   expect(link.state).toBe(states.at(-1));
   expect(browser.requests).toEqual([CONFIGURATION, "POST /pair", ...SESSION, "POST /hub"]);
-  expect(hub.subscribers).toEqual([{ name: CLIENT_APP.name, user: CLIENT_USER }]);
+  expect(hub.subscriber).toEqual({ name: CLIENT_APP.name, user: CLIENT_USER });
   expect((await keyStore.get(hub.origin))?.key.extractable).toBe(false);
 });
 
@@ -33,7 +34,7 @@ test("connect rejects when it is not told the application or the user", async ()
   await expect(client({ user: Object({ name: "Kim Example" }) })).rejects.toThrow(message);
   await expect(client({ app: Object({ name: "Example Worklist" }) })).rejects.toThrow(message);
   await expect(client({ user: undefined })).rejects.toThrow(TypeError);
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
 });
 
 test("a pairing that is denied or not decided stops the link", async () => {
@@ -50,10 +51,13 @@ test("a pairing that is denied or not decided stops the link", async () => {
 
 test("a stored pairing is used again without a prompt", async () => {
   await start();
-  const first = await client();
+  // The same tab, loaded again.
+  const storage = memoryStorage();
+  const first = await client({ storage });
   first.link.disconnect();
   const second = await client({
     keyStore: first.keyStore,
+    storage,
     interactive: false,
     permission: granted,
   });
@@ -221,10 +225,10 @@ test("disconnect closes the socket, and connect opens a new one", async () => {
   link.disconnect();
   expect(link.state).toEqual({ status: "stopped", reason: "disconnected" });
   await observed.next("disconnect");
-  expect(hub.subscribers).toEqual([]);
+  expect(hub.subscriber).toBeUndefined();
 
   await link.connect();
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
   expect(statuses()).toEqual([
     "connecting",
     "pairing",
@@ -245,7 +249,7 @@ test("a lost socket is replaced under a new session", async () => {
   await state("reconnecting");
   await state("connected");
   expect(browser.requests).toEqual([CONFIGURATION, ...SESSION, "POST /hub"]);
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
   expect(hub.topic).toBe(topic);
   expect(statuses().slice(-3)).toEqual(["connected", "reconnecting", "connected"]);
 });
@@ -262,7 +266,7 @@ test("while Roy is not running the client keeps trying, until it is back", async
 
   await hub.fail.offline(false);
   await state("connected");
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
 });
 
 test("disconnect ends the attempts to reconnect", async () => {
@@ -286,7 +290,7 @@ test("when Roy restarts the client follows it to the new topic", async () => {
   await state("reconnecting");
   await state("connected");
   expect(hub.topic).not.toBe(topic);
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
 });
 
 test("a subscription that ends right behind its confirmation is a lost connection", async () => {
@@ -298,7 +302,7 @@ test("a subscription that ends right behind its confirmation is a lost connectio
   });
   const { link, state } = await client();
   await state("connected");
-  await expect.poll(() => hub.subscribers).toHaveLength(1);
+  await expect.poll(() => hub.subscriber).toBeDefined();
   expect(link.state.status).toBe("connected");
 });
 

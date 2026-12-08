@@ -37,7 +37,7 @@ test("an answer counts with its status as a number or a string", async () => {
     eventId: open.id,
     eventName: EVENTS.open,
     status: 202,
-    subscriber: hub.subscribers[0],
+    subscriber: hub.subscriber,
   });
 
   const close = closeEvent();
@@ -79,9 +79,9 @@ test("an unanswered event is reported once, kept, and a late answer still counts
     type: "unanswered",
     eventId: open.id,
     eventName: EVENTS.open,
-    subscriber: hub.subscribers[0],
+    subscriber: hub.subscriber,
   });
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
   expect(subscriber.frames).toEqual([]);
 
   subscriber.answer(open.id);

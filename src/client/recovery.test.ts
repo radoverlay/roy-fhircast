@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { buildCase } from "../fhir/build.ts";
 import { buildEvent, openContext } from "../fhir/events.ts";
 import type { Hub } from "../hub/hub.ts";
-import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
+import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { CASE, gate, useHub } from "./testing.ts";
 import type { UpdateMeta } from "./types.ts";
@@ -11,12 +11,11 @@ const { opened } = useHub();
 
 const contextRequest = (hub: Hub) => `GET /hub/${hub.topic}`;
 
-/** Publishes an open as another subscriber on the same topic would. */
+/** Publishes an open as a window would that held the link before, and whose token still works. */
 async function openElsewhere(hub: Hub, reportId: string) {
-  const other = await connectRaw(hub, { client: { name: "Other Viewer", version: "1.0.0" } });
+  const other = await startSession(hub, await pair(hub));
   const resources = buildCase({ ...CASE, report: { id: reportId } });
-  await publish(hub, other.session, buildEvent(hub.topic, EVENTS.open, openContext(resources)));
-  await other.close();
+  await publish(hub, other, buildEvent(hub.topic, EVENTS.open, openContext(resources)));
 }
 
 test("after a reconnect the client takes the current version from the hub", async () => {

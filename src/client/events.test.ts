@@ -7,15 +7,13 @@ import {
   syncErrorContext,
   updateContext,
 } from "../fhir/events.ts";
-import { connect as connectRaw, pair, publish, startSession, watch } from "../hub/testing.ts";
+import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import type { LogEntry } from "../protocol/log.ts";
 import type { ContextEntry } from "../protocol/messages.ts";
 import { CASE, openReport, useHub } from "./testing.ts";
 
 const { start, client, opened } = useHub();
-
-const OTHER_CLIENT = { name: "Other Viewer", version: "1.0.0" };
 
 function event(name: string, context: ContextEntry[] = []) {
   const made = buildEvent("topic-1", EVENTS.open, context, {
@@ -39,22 +37,22 @@ test("a syncerror reaches the page, and is answered", async () => {
   expect(errors).toEqual([{ diagnostics: "The report could not be stored." }]);
 });
 
-test("an open or a close from another subscriber is only received", async () => {
+test("an open or a close that the link did not publish is only received", async () => {
   const hub = await start();
   await client();
-  const other = await connectRaw(hub, { client: OTHER_CLIENT });
+  // As a window does that held the link before, and whose token still works.
+  const other = await startSession(hub, await pair(hub));
   const observed = watch(hub);
   const resources = buildCase(CASE);
   for (const name of [EVENTS.open, EVENTS.close]) {
     // oxlint-disable-next-line no-await-in-loop -- the close must follow the open
-    await publish(hub, other.session, buildEvent(hub.topic, name, openContext(resources)));
+    await publish(hub, other, buildEvent(hub.topic, name, openContext(resources)));
   }
   const answers = [await observed.next("answer"), await observed.next("answer")];
   expect(answers).toMatchObject([
     { eventName: EVENTS.open, status: 202, subscriber: { name: "Example Worklist" } },
     { eventName: EVENTS.close, status: 202, subscriber: { name: "Example Worklist" } },
   ]);
-  await other.close();
 });
 
 test("frames the client does not know are ignored", async () => {

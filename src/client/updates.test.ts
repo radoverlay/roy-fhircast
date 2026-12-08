@@ -8,7 +8,7 @@ import {
   updateContext,
 } from "../fhir/events.ts";
 import type { Hub } from "../hub/hub.ts";
-import { connect as connectRaw, publish, watch } from "../hub/testing.ts";
+import { pair, publish, startSession, watch } from "../hub/testing.ts";
 import { EVENTS } from "../protocol/constants.ts";
 import { ACTION_STATUS, type StatusAction } from "../protocol/status.ts";
 import { Failure, Refusal } from "./reports.ts";
@@ -354,13 +354,13 @@ test("an update for a report that this link does not have open is only received"
   link.onReportText(() => {
     drafts++;
   });
-  // Another subscriber opens a different report on the same topic.
-  const other = await connectRaw(hub, { client: { name: "Other Viewer", version: "1.0.0" } });
+  // A window that held the link before opens a different report, with a token that still works.
+  const other = { session: await startSession(hub, await pair(hub)) };
   const resources = buildCase({ ...CASE, report: { id: "report-2" } });
   await publish(hub, other.session, buildEvent(hub.topic, EVENTS.open, openContext(resources)));
   expect(hub.report?.id).toBe("report-2");
 
-  // The other subscriber may have the report open, so this one does not fail the update.
+  // The link has not tried to store the draft, so it does not fail the update.
   const answers: unknown[] = [];
   hub.observe((event) => {
     if (event.type === "answer" && event.eventName === EVENTS.update) answers.push(event);
@@ -370,5 +370,4 @@ test("an update for a report that this link does not have open is only received"
     .poll(() => answers, { interval: 2 })
     .toMatchObject([{ status: 202, subscriber: { name: CLIENT_APP.name } }]);
   expect(drafts).toBe(0);
-  await other.close();
 });

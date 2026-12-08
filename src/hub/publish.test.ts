@@ -62,14 +62,12 @@ async function drafted(subscriber: TestSubscriber, text = "Befund") {
   return broadcast;
 }
 
-test("an open is broadcast to every subscriber, the sender included, with a version", async () => {
+test("an open is broadcast to the subscriber, with a version", async () => {
   await start();
   const sender = await connect(hub);
-  const other = await connect(hub, { client: { name: "Example Viewer", version: "1" } });
   const event = openEvent();
   expect((await publish(hub, sender.session, event)).status).toBe(202);
   const broadcast = await sender.event();
-  expect(await other.event()).toEqual(broadcast);
   expect(broadcast).toMatchObject({ id: event.id, timestamp: event.timestamp });
   expect(broadcast.event.context).toEqual(JSON.parse(JSON.stringify(event.event.context)));
   expect(broadcast.event["context.versionId"]).toBe(hub.report?.versionId);
@@ -186,22 +184,23 @@ test("a new subscription is sent the current open event", async () => {
   const first = await connect(hub);
   const open = await accepted(first, openEvent());
   await drafted(first);
-  const second = await subscribe(hub, first.session);
+  // Also one that takes the topic over, since the open report outlives its subscription.
+  const second = { ...first, ...(await subscribe(hub, first.session, { takeOver: true })) };
   expect(await second.event()).toEqual(open);
-  await accepted(first, closeEvent());
-  second.frames.length = 0;
-  const third = await subscribe(hub, first.session);
-  await accepted(first, openEvent("report-2"));
-  expect((await third.event()).event.context[0]?.resource?.id).toBe("report-2");
+  expect(hub.report?.text).toBe("Befund");
+  await accepted(second, closeEvent());
+  const third = { ...first, ...(await subscribe(hub, first.session, { takeOver: true })) };
+  const next = await accepted(third, openEvent("report-2"));
+  expect(next.event.context[0]?.resource?.id).toBe("report-2");
 });
 
 test("a subscriber receives only the events it subscribed to", async () => {
   await start();
-  const all = await connect(hub);
-  const some = await subscribe(hub, all.session, { events: "diagnosticreport-CLOSE" });
-  await accepted(all, openEvent());
-  const close = await accepted(all, closeEvent());
-  expect(await some.event()).toEqual(close);
+  const some = await connect(hub, { events: "diagnosticreport-CLOSE" });
+  expect((await publish(hub, some.session, openEvent())).status).toBe(202);
+  const close = closeEvent();
+  expect((await publish(hub, some.session, close)).status).toBe(202);
+  expect((await some.event()).id).toBe(close.id);
 });
 
 test("event names compare without regard to case, and unknown ones are ignored", async () => {
@@ -229,7 +228,7 @@ test("observers see each published event and the report, and the log holds no co
   await publish(hub, subscriber.session, refused);
   await accepted(subscriber, closeEvent());
 
-  const info = hub.subscribers[0];
+  const info = hub.subscriber;
   expect(seen.filter(({ type }) => type !== "answer")).toMatchObject([
     { type: "event", event: open, status: 202, subscriber: info },
     { type: "report", report: { id: "report-1", versionId: open.event["context.versionId"] } },

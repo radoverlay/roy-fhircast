@@ -251,7 +251,7 @@ test("an open of another report leaves a pending status change not confirmed", a
 
 const NOBODY = "No subscriber has the report open.";
 
-test("a 202 never confirms a status change, and fails it once nobody else can answer", async () => {
+test("a 202 never confirms a status change, and fails it at once", async () => {
   await start();
   const outcome = hub.setStatus("sign");
   const event = await subscriber.event();
@@ -260,61 +260,43 @@ test("a 202 never confirms a status change, and fails it once nobody else can an
   expect(hub.report?.statusChange).toMatchObject({ result: "failed", reason: NOBODY });
 });
 
-test("with two subscribers a 200 from either confirms, whatever the idle one says", async () => {
+test("a 202 to a draft says that it arrived, and Roy does not wait for the timeout", async () => {
   await start();
-  const idle = await subscribe(hub, subscriber.session);
-  await idle.event();
-
-  const sign = hub.setStatus("sign");
-  const event = await subscriber.event();
-  idle.answer((await idle.event()).id, 202);
-  subscriber.answer(event.id);
-  expect(await sign).toMatchObject({ result: "confirmed", by: "answer", status: 200 });
-});
-
-test("with two subscribers an error from the one with the report fails the update", async () => {
-  await start();
-  const idle = await subscribe(hub, subscriber.session);
-  await idle.event();
-
-  const draft = hub.sendText("Befund");
-  idle.answer((await idle.event()).id, 202);
-  subscriber.answer((await subscriber.event()).id, 500, "The report could not be stored.");
-  expect(await draft).toMatchObject({
-    result: "failed",
-    reason: "The report could not be stored.",
-  });
-});
-
-test("when every subscriber only received the event, Roy does not wait for the timeout", async () => {
-  await start();
-  const idle = await subscribe(hub, subscriber.session);
-  await idle.event();
-  const observed = watch(hub);
-
   // A draft that arrived and was stored nowhere is known to be received, and no more.
   const draft = hub.sendText("Befund");
-  let settled = false;
-  void draft.then(() => {
-    settled = true;
-  });
-  idle.answer((await idle.event()).id, 202);
-  await observed.next("answer");
-  await Promise.resolve();
-  expect(settled).toBe(false);
   subscriber.answer((await subscriber.event()).id, 202);
   expect(await draft).toMatchObject({ result: "confirmed", status: 202 });
+});
 
-  const sign = hub.setStatus("sign");
-  idle.answer((await idle.event()).id, 202);
-  subscriber.answer((await subscriber.event()).id, 202);
-  expect(await sign).toMatchObject({ result: "failed", reason: NOBODY });
+test("a subscription that is replaced leaves a pending status change to the timeout", async () => {
+  await start();
+  const outcome = hub.setStatus("sign");
+  const event = await subscriber.event();
+  const second = await subscribe(hub, subscriber.session, { takeOver: true });
+  expect((await second.event()).event["hub.event"]).toBe(EVENTS.open);
+  expect(hub.report?.statusChange).toMatchObject({ eventId: event.id, result: "pending" });
+  hub.fail.expireAnswers();
+  expect(await outcome).toEqual({ eventId: event.id, result: "unconfirmed" });
+
+  // It may have been performed, so only a retry follows, which reaches the new subscription.
+  await expect(hub.sendText("neu")).rejects.toThrow("Roy can only retry it");
+  const retried = hub.retry();
+  expect((await second.event()).id).toBe(event.id);
+  // That one does not have the report open, which resolves nothing.
+  second.answer(event.id, 202);
+  expect(await retried).toMatchObject({ result: "failed", reason: NOBODY });
+  expect(hub.report?.statusChange).toMatchObject({ result: "failed", unresolved: true });
+  await expect(hub.setStatus("sign")).rejects.toThrow("Roy can only retry it");
+
+  const again = hub.retry();
+  second.answer((await second.event()).id);
+  expect(await again).toMatchObject({ eventId: event.id, result: "confirmed" });
 });
 
 test("with no subscriber connected an update fails at once", async () => {
   await start();
   await subscriber.close();
-  await expect.poll(() => hub.subscribers).toEqual([]);
+  await expect.poll(() => hub.subscriber).toBeUndefined();
   expect(await hub.sendText("Befund")).toMatchObject({ result: "failed", reason: NOBODY });
   expect(await hub.setStatus("sign")).toMatchObject({ result: "failed", reason: NOBODY });
 });
@@ -512,25 +494,24 @@ test("a late 200 still confirms a change that was not confirmed in time", async 
   });
 });
 
-/** A sign that one subscriber refused, and a second sign that Roy then published. */
+/** A sign that a syncerror failed and that stays unanswered, and a second sign after it. */
 async function signedTwice() {
   await start();
-  const slow = await subscribe(hub, subscriber.session);
-  await slow.event();
   const first = hub.setStatus("sign", "alt");
   const event = await subscriber.event();
-  subscriber.answer(event.id, 409);
+  const context = syncErrorContext({ diagnostics: "The report is locked.", eventId: event.id });
+  await publish(hub, subscriber.session, buildEvent(hub.topic, EVENTS.syncError, context));
   expect((await first).result).toBe("failed");
+  subscriber.answer((await subscriber.event()).id);
   const second = hub.setStatus("sign", "neu");
-  expect((await slow.event()).id).toBe(event.id);
-  return { slow, event, second, next: await subscriber.event() };
+  return { event, second, next: await subscriber.event() };
 }
 
 test("a late 200 confirms an earlier status change, after which nothing more is published", async () => {
-  const { slow, event, second, next } = await signedTwice();
+  const { event, second, next } = await signedTwice();
   const observed = watch(hub);
-  // The other subscriber had the report open too, and its backend was slow.
-  slow.answer(event.id);
+  // The subscriber went on with the first sign after all, and its backend was slow.
+  subscriber.answer(event.id);
   expect((await observed.next("outcome")).outcome).toMatchObject({
     eventId: event.id,
     result: "confirmed",

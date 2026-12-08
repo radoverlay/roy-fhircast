@@ -58,7 +58,7 @@ test("a dropped socket can be replaced under a new session, on the same topic", 
   hub.fail.dropSockets();
   await subscriber.closed;
   await observed.next("disconnect");
-  expect(hub.subscribers).toEqual([]);
+  expect(hub.subscriber).toBeUndefined();
 
   const session = await startSession(hub, subscriber.pairing);
   expect(session["hub.topic"]).toBe(subscriber.session["hub.topic"]);
@@ -85,7 +85,7 @@ test("a socket dropped on the next event leaves it unanswered, for Roy to retry"
   expect(await again.event()).toEqual(event);
   again.answer(event.id);
   expect(await retried).toMatchObject({ eventId: event.id, result: "confirmed" });
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeDefined();
 });
 
 test("an offline hub refuses connections, and comes back on the same port and topic", async () => {
@@ -115,8 +115,12 @@ test("a wrong hub proof is caught by the client's check", async () => {
 
 test("a forgotten pairing answers 401 until the subscriber pairs again", async () => {
   await start();
-  const kept = await connect(hub);
+  const keptPairing = await pair(hub);
+  const kept = { session: await startSession(hub, keptPairing) };
   const forgotten = await connect(hub);
+  // A subscription that was made under another pairing stays.
+  hub.fail.forgetPairing((await pair(hub)).pairingId);
+  expect(hub.subscriber).toBeDefined();
   hub.fail.forgetPairing(forgotten.pairing.pairingId);
   // The socket under the forgotten pairing ends, so that the website receives nothing more.
   expect(await forgotten.next()).toMatchObject({
@@ -124,14 +128,14 @@ test("a forgotten pairing answers 401 until the subscriber pairs again", async (
     frame: { "hub.reason": "The pairing was forgotten." },
   });
   await forgotten.closed;
-  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.subscriber).toBeUndefined();
   expect((await currentContext(hub, kept.session)).context).toEqual([]);
   await expect(currentContext(hub, forgotten.session)).rejects.toThrow("401");
   await expect(startSession(hub, forgotten.pairing)).rejects.toThrow("401");
   await startSession(hub, await pair(hub));
 
   hub.fail.forgetPairing();
-  await expect(startSession(hub, kept.pairing)).rejects.toThrow("401");
+  await expect(startSession(hub, keptPairing)).rejects.toThrow("401");
 });
 
 test("expired tokens answer 401, the socket stays, and a new session needs no pairing", async () => {

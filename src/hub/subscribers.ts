@@ -17,6 +17,8 @@ type Subscription = {
   /** The origin that subscribed, which alone may open the socket. */
   origin: string;
   pairingId: string;
+  /** The `roy.window` of the request, which lets a later request of that window replace this one. */
+  window?: string;
 };
 
 type Subscriber = Subscription & {
@@ -41,61 +43,65 @@ type Options = {
 /** A reason is a short line for a person, so a longer one is cut. */
 const MAX_MESSAGE_LENGTH = 500;
 
+const REPLACED = "Another subscription replaced this one.";
+
 /** Why an update or an event failed: the subscriber's own reason, or else its status. */
 export const reasonFor = ({ status, message }: AnswerFrame) =>
   message ?? `The subscriber answered with status ${status}.`;
 
-/** The subscriptions of a topic: their sockets, deliveries and answers. */
+/** The one subscription of a topic: its socket, deliveries and answers. */
 export function createSubscribers(options: Options) {
   const { answerTimeoutMs, topicId, log, emit, tap, onAnswer } = options;
-  const endpoints = createExpiring<Subscription>(options.pendingLifetimeMs);
-  const subscribers = new Set<Subscriber>();
+  // Holds the subscription from the answer to its request until its socket opens. A newer one
+  // takes its place, so the address of the one before stops working.
+  const reserved = createExpiring<Subscription>(options.pendingLifetimeMs, 1);
+  let endpoint = "";
+  let subscriber: Subscriber | undefined;
   let dropOnNextEvent = false;
 
-  function write({ socket }: Pick<Subscriber, "socket">, frame: unknown, sent?: () => void) {
+  function write({ socket }: Subscriber, frame: unknown, sent?: () => void) {
     const data = JSON.stringify(frame);
     tap({ kind: "frame", from: "hub", data });
     socket.send(data, sent);
   }
 
-  /** Gives how many subscribers the event was sent to. */
-  function send(receivers: Iterable<Subscriber>, envelope: EventEnvelope) {
+  /** Gives whether the event was sent, which it is to a subscriber that asked for its name. */
+  function send(envelope: EventEnvelope) {
+    const receiver = subscriber;
     const { id } = envelope;
     const name = envelope.event["hub.event"];
-    const wanting = [...receivers].filter(({ wanted }) => wanted.has(name.toLowerCase()));
-    const drop = dropOnNextEvent && wanting.length > 0;
-    if (drop) dropOnNextEvent = false;
-    for (const subscriber of wanting) {
-      clearTimeout(subscriber.unanswered.get(id)?.timer);
-      const timer = setTimeout(() => timeUp(subscriber, id), answerTimeoutMs);
-      subscriber.unanswered.set(id, { name, timer });
-      log({ what: "sent", name, id });
-      write(subscriber, envelope, () => {
-        // Cut only once the hub has read what the subscriber had sent. A socket that is destroyed
-        // with unread data is reset, and a reset can take the event with it.
-        if (drop) setImmediate(() => subscriber.socket.terminate());
-      });
-    }
-    return wanting.length;
+    if (!receiver?.wanted.has(name.toLowerCase())) return false;
+    const drop = dropOnNextEvent;
+    dropOnNextEvent = false;
+    clearTimeout(receiver.unanswered.get(id)?.timer);
+    const timer = setTimeout(() => timeUp(receiver, id), answerTimeoutMs);
+    receiver.unanswered.set(id, { name, timer });
+    log({ what: "sent", name, id });
+    write(receiver, envelope, () => {
+      // Cut only once the hub has read what the subscriber had sent. A socket that is destroyed
+      // with unread data is reset, and a reset can take the event with it.
+      if (drop) setImmediate(() => receiver.socket.terminate());
+    });
+    return true;
   }
 
   /** The time for an answer to this delivery is up, which is reported once. */
-  function timeUp(subscriber: Subscriber, id: string) {
-    const delivery = subscriber.unanswered.get(id);
+  function timeUp({ unanswered, info }: Subscriber, id: string) {
+    const delivery = unanswered.get(id);
     if (!delivery?.timer) return;
     clearTimeout(delivery.timer);
     delivery.timer = undefined;
     const { name } = delivery;
     log({ what: "unanswered", name, id });
-    emit({ type: "unanswered", eventId: id, eventName: name, subscriber: subscriber.info });
+    emit({ type: "unanswered", eventId: id, eventName: name, subscriber: info });
   }
 
-  function answered(subscriber: Subscriber, { id, status, message: sent }: AnswerFrame) {
+  function answered({ unanswered, info }: Subscriber, { id, status, message: sent }: AnswerFrame) {
     const message = sent?.slice(0, MAX_MESSAGE_LENGTH);
-    const delivery = subscriber.unanswered.get(id);
+    const delivery = unanswered.get(id);
     if (!delivery) return;
     clearTimeout(delivery.timer);
-    subscriber.unanswered.delete(id);
+    unanswered.delete(id);
     const { name } = delivery;
     log({ what: "answer", name, id, status });
     emit({
@@ -104,105 +110,120 @@ export function createSubscribers(options: Options) {
       eventName: name,
       status,
       ...(message !== undefined && { message }),
-      subscriber: subscriber.info,
+      subscriber: info,
     });
     onAnswer({ id, status, ...(message !== undefined && { message }) });
   }
 
-  function detach(subscriber: Subscriber) {
-    if (!subscribers.delete(subscriber)) return;
-    for (const { timer } of subscriber.unanswered.values()) clearTimeout(timer);
+  function detach(gone: Subscriber) {
+    if (subscriber !== gone) return;
+    subscriber = undefined;
+    for (const { timer } of gone.unanswered.values()) clearTimeout(timer);
     log({ what: "disconnect" });
-    emit({ type: "disconnect", subscriber: subscriber.info });
+    emit({ type: "disconnect", subscriber: gone.info });
+  }
+
+  /** Ends the subscription with a denial frame, and frees the topic for another. */
+  function deny(denied: Subscriber, reason: string, code?: "replaced") {
+    const denial: DenialFrame = {
+      "hub.mode": "denied",
+      "hub.topic": topicId(),
+      "hub.events": denied.events,
+      "hub.reason": reason,
+      ...(code && { "roy.reason": code }),
+    };
+    detach(denied);
+    write(denied, denial);
+    denied.socket.close();
   }
 
   return {
-    /** Keeps a subscription until its socket opens, and gives the endpoint's unguessable id. */
-    reserve(subscription: Subscription) {
-      const id = crypto.randomUUID();
-      endpoints.set(id, subscription);
-      return id;
+    /**
+     * Takes the topic for a subscription, and gives the unguessable id of its endpoint.
+     * Undefined while another subscription holds the topic, unless this one takes it over or
+     * comes from the window that holds it.
+     */
+    reserve(subscription: Subscription, takeOver: boolean) {
+      const holder = subscriber ?? reserved.get(endpoint);
+      const own = holder?.window !== undefined && holder.window === subscription.window;
+      if (holder && !takeOver && !own) return undefined;
+      if (subscriber) deny(subscriber, REPLACED, "replaced");
+      endpoint = crypto.randomUUID();
+      reserved.set(endpoint, subscription);
+      return endpoint;
     },
 
     /** The subscription of an endpoint, which accepts one socket. */
     claim(id: string, origin: string) {
-      const subscription = endpoints.take(id);
+      const subscription = reserved.take(id);
       return subscription?.origin === origin ? subscription : undefined;
     },
 
     /** Confirms the subscription on its socket, then resends the current open event. */
     attach(socket: WebSocket, subscription: Subscription, open?: EventEnvelope) {
       const wanted = subscription.events.split(",").map((name) => name.trim().toLowerCase());
-      const subscriber: Subscriber = {
+      const attached: Subscriber = {
         ...subscription,
         socket,
         wanted: new Set(wanted),
         unanswered: new Map(),
       };
-      subscribers.add(subscriber);
+      // A request that got its address in the moment between another's claim and its socket.
+      if (subscriber) deny(subscriber, REPLACED, "replaced");
+      subscriber = attached;
       const confirmation: ConfirmationFrame = {
         "hub.mode": "subscribe",
         "hub.topic": topicId(),
         "hub.events": subscription.events,
         "hub.lease_seconds": 86_400,
       };
-      write(subscriber, confirmation);
+      write(attached, confirmation);
       log({ what: "connect" });
-      emit({ type: "connect", subscriber: subscriber.info });
-      if (open) send([subscriber], open);
+      emit({ type: "connect", subscriber: attached.info });
+      if (open) send(open);
 
       socket.on("message", (data: Buffer) => {
         tap({ kind: "frame", from: "subscriber", data: data.toString() });
         const frame = parseFrame(data.toString());
-        if (frame?.kind === "answer") answered(subscriber, frame.frame);
+        if (frame?.kind === "answer") answered(attached, frame.frame);
       });
       socket.on("error", () => {});
-      socket.on("close", () => detach(subscriber));
+      socket.on("close", () => detach(attached));
     },
 
-    broadcast: (envelope: EventEnvelope) => send(subscribers, envelope),
+    broadcast: send,
 
-    list: () => [...subscribers].map(({ info }) => info),
+    /** The subscriber whose socket is open. */
+    current: () => subscriber?.info,
 
     /**
-     * Ends the subscriptions under one pairing, or all of them, with a denial frame, as when
-     * the Roy session ends.
+     * Ends the subscription with a denial frame, as when the Roy session ends. With a pairing,
+     * only a subscription that was made under it ends.
      */
     end(reason: string, pairingId?: string) {
       const ending = (subscription: Subscription) =>
         pairingId === undefined || subscription.pairingId === pairingId;
-      endpoints.clear(ending);
-      for (const subscriber of [...subscribers].filter(ending)) {
-        const denial: DenialFrame = {
-          "hub.mode": "denied",
-          "hub.topic": topicId(),
-          "hub.events": subscriber.events,
-          "hub.reason": reason,
-        };
-        detach(subscriber);
-        write(subscriber, denial);
-        subscriber.socket.close();
-      }
+      reserved.clear(ending);
+      if (subscriber && ending(subscriber)) deny(subscriber, reason);
     },
 
-    /** Sends every subscriber a frame of the caller's making, such as one of no known kind. */
+    /** Sends the subscriber a frame of the caller's making, such as one of no known kind. */
     sendFrame(frame: unknown) {
-      for (const subscriber of subscribers) write(subscriber, frame);
+      if (subscriber) write(subscriber, frame);
     },
 
     /** The time for an answer ends now for every delivery that waits for one. */
     expire() {
-      for (const subscriber of subscribers) {
-        for (const id of subscriber.unanswered.keys()) timeUp(subscriber, id);
-      }
+      if (!subscriber) return;
+      for (const id of subscriber.unanswered.keys()) timeUp(subscriber, id);
     },
 
-    /** Cuts every socket without a word, as a lost connection would. */
+    /** Cuts the socket without a word, as a lost connection would. */
     drop() {
-      for (const { socket } of subscribers) socket.terminate();
+      subscriber?.socket.terminate();
     },
 
-    /** Cuts the sockets that receive the next event, right after it is sent. */
+    /** Cuts the socket that receives the next event, right after it is sent. */
     dropOnNextEvent() {
       dropOnNextEvent = true;
     },

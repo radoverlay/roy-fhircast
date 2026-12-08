@@ -14,16 +14,15 @@ test("a socket opened at another address than the scenario has is a divergence",
   hub = await startHub({ port: 0 });
   const bindings = { vars: {}, origin: ORIGIN, hub: hub.origin };
   const wire = watchSubscriber(hub, bindings, WAITS);
-  const first = await connect(hub);
-  const second = await connect(hub);
+  await connect(hub);
+  const second = await connect(hub, { takeOver: true });
   bindings.vars = { endpoint: second.endpoint };
 
   const url = { $var: "endpoint" };
   await expect(wire.socketOpens(url, false)).rejects.toThrow(Divergence);
   await wire.socketOpens(url, false);
   // The steps of a given scenario only set the scene.
-  await first.close();
-  await connect(hub);
+  await connect(hub, { takeOver: true });
   await wire.socketOpens(url, true);
   wire.stop();
 });
