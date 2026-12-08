@@ -347,8 +347,65 @@ A subscriber calls it after a reconnect, or when a `context.priorVersionId` does
 
 ### syncerror
 
-Carries an `OperationOutcome`.
-The hub raises one when a socket is lost or a subscriber does not answer in time.
+Carries one `OperationOutcome` under the key `operationoutcome`.
+
+```json
+{
+  "timestamp": "2026-01-15T14:02:22.000Z",
+  "id": "c1d7a3f2-64a9-4a8e-b0a1-7d2f5e9c3b18",
+  "event": {
+    "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+    "hub.event": "syncerror",
+    "context": [
+      {
+        "key": "operationoutcome",
+        "resource": {
+          "resourceType": "OperationOutcome",
+          "issue": [
+            {
+              "severity": "warning",
+              "code": "processing",
+              "diagnostics": "The subscriber did not answer in time.",
+              "details": {
+                "coding": [
+                  {
+                    "system": "https://fhircast.hl7.org/events/syncerror/eventid",
+                    "code": "0d4c9998-3a6f-4d2e-9a3f-6b1f0c2e7a10"
+                  },
+                  {
+                    "system": "https://fhircast.hl7.org/events/syncerror/eventname",
+                    "code": "DiagnosticReport-open"
+                  },
+                  {
+                    "system": "https://fhircast.hl7.org/events/syncerror/subscriber",
+                    "code": "Example Worklist"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+The codings name the event the error is about and the subscriber that failed, by the `client.name` it gave when pairing.
+A coding is left out when there is nothing to name, as for a lost socket.
+`diagnostics` is a short reason for a person and holds no patient data.
+
+The hub sends one to the other subscribers on the topic in three cases.
+
+- A subscriber's socket is lost.
+- A subscriber answers an open or close with an error status.
+- A subscriber does not answer an open or close in time.
+
+As in FHIRcast, the hub sends none for an answer to an update.
+Roy shares the hub's process and sees each answer, or the lack of one, directly.
+
+A subscriber may publish one itself, for an event it answered 202 and then could not act on.
+A subscriber answers a `syncerror` with 200.
 
 ## Report content
 
