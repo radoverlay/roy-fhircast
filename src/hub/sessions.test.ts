@@ -164,3 +164,13 @@ test("a confirm must name the pairing its nonce was issued to", async () => {
   expect(await confirmStatus({ ...confirm, pairingId: second.pairingId })).toBe(401);
   expect(await confirmStatus({ ...(await begin(first)), user: { name: "Kim" } })).toBe(400);
 });
+
+test("a second pairing of an origin leaves the first one valid", async () => {
+  await start();
+  // Two browsers, or two profiles, each pair the same website.
+  const first = await pair(hub);
+  const second = await pair(hub);
+  expect(second.pairingId).not.toBe(first.pairingId);
+  expect((await startSession(hub, first))["hub.topic"]).toBe(hub.topic);
+  expect((await startSession(hub, second))["hub.topic"]).toBe(hub.topic);
+});

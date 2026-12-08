@@ -94,6 +94,10 @@ That is all it gives.
 The secret crosses the page's script once, in the pairing answer, and a script in the page can use the stored key, or ask for a pairing of its own, which Roy's prompt shows under the same origin.
 Clearing site data deletes the key, after which the browser has no pairing.
 
+A new pairing does not replace an earlier one of the same origin.
+Two browsers, or two profiles of one browser, each hold a pairing of their own for the same website, and the hub cannot tell them apart from one browser that pairs again.
+So an earlier pairing, such as one whose key was cleared, stays valid until Roy forgets it.
+
 ### Start a session
 
 On every page load.
