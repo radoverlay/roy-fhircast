@@ -884,6 +884,17 @@ An event the subscriber was handling when the socket dropped is unanswered.
 The client does not answer it on the new socket.
 For a status change, the rules in [confirming a status change](#confirming-a-status-change) apply, and Roy retries with the same `id`.
 If the change succeeds after the socket dropped, the client still publishes the close.
+When it publishes depends on what the client knows by then, and a hub must take both.
+
+- A client that knows of the drop publishes nothing until it is subscribed again.
+  The hub has resent the open event by then, and the close follows it.
+- A client that has not noticed the drop yet sends its 200 on a socket that is gone, and publishes the close at once, with the token it holds.
+  The hub then has no subscription to broadcast the close to, and resends no open event to the next one.
+
+A subscriber cannot choose between the two, since a connection that is cut without a word is noticed late.
+Either way the close names the status event, and so confirms the change.
+If Roy restarted meanwhile, the hub answers 401 to a close under the old token.
+The client then finds the new topic, and does not publish that close again, since the new topic never held the report.
 
 ### Reload
 

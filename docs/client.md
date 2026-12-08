@@ -364,6 +364,10 @@ Until Roy has an answer it sends nothing else for that report, neither a draft n
 It can only send the same action again, as [the duplicate rule](#the-duplicate-rule) describes.
 When the handler throws later, Roy is free again.
 
+When the connection drops while the handler runs, the answer has no way to Roy.
+The close then says it in its place.
+The client publishes it once it is connected again, or at once when it has not noticed the drop yet, and Roy takes it as the confirmation.
+
 ### Errors from a handler
 
 Throw to tell Roy that a draft or an action failed.
