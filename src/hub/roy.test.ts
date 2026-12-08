@@ -378,6 +378,27 @@ test("a retry is refused once a newer update followed the status change", async 
   expect(await again).toMatchObject({ result: "confirmed" });
 });
 
+test("an open of the same report leaves the retry allowed", async () => {
+  await start();
+  const sign = hub.setStatus("sign", "Befund");
+  const event = await subscriber.event();
+  hub.fail.expireAnswers();
+  await sign;
+  // A page that was reloaded publishes its open again, which is no update.
+  await publish(
+    hub,
+    subscriber.session,
+    buildEvent(hub.topic, EVENTS.open, openContext(resources)),
+  );
+  subscriber.answer((await subscriber.event()).id);
+  expect(hub.report).toMatchObject({ status: "final", text: "Befund" });
+
+  const again = hub.retry();
+  expect(await subscriber.event()).toEqual(event);
+  subscriber.answer(event.id);
+  expect(await again).toMatchObject({ eventId: event.id, result: "confirmed" });
+});
+
 test("a late 200 still confirms a change that was not confirmed in time", async () => {
   await start();
   const observed = watch(hub);

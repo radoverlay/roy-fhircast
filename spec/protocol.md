@@ -376,7 +376,7 @@ Its `presentedForm` holds the existing report text, if there is any.
 One report is open per topic in this version.
 An open replaces whatever was open before, and the hub assigns it a new `context.versionId`.
 If it names a different report, the hub drops the shared content of the earlier one, and no close is implied or sent.
-If it names the report that is already open, the hub keeps the shared content.
+If it names the report that is already open, the hub keeps the shared content, and a status change of that report stays as it was, pending or not.
 
 A subscriber that has a report open lets go of it when another subscriber's open names a different report.
 From then on it does not have the report open: it answers 202 to updates, and publishes no close for it.
@@ -715,6 +715,8 @@ The subscriber never passes such an update to its backend.
 
 A retry is allowed only while the status event is still the latest update for the open report.
 After any newer update the same event again would bring back the text of before, so Roy then publishes a new status change, with a new `id`.
+An open is not an update.
+A subscriber that publishes its open again for the report that is already open, as a page does after a reload, does not end the retry.
 While a retry is allowed, Roy retries and does not publish the same status change under a new `id`, since only a repeated `id` lets the subscriber find a duplicate.
 
 A retry reuses the same event `id`.
@@ -725,6 +727,10 @@ The client helps with this for as long as the page lives.
 It answers 200 again to a repeated `id` that it has answered 200 before, without performing the change again, and makes sure that the close is published.
 It performs the change again for a repeated `id` that failed.
 A repeated `id` that arrives while the first is still being handled waits for it.
+
+A page that was reloaded has lost that memory.
+A status event that Roy retries after the reload reaches the page's handler again, under the same `id`, also when the page before the reload had performed it.
+Only the backend's check for a repeated `id` makes that safe.
 
 ## Token expiry and reconnect
 

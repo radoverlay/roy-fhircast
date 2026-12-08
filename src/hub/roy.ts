@@ -14,6 +14,8 @@ type Update<A extends Action = Action> = {
   action: A;
   result: "pending" | Outcome["result"];
   reason?: string;
+  /** Roy published a draft after this status change, which the same event again would undo. */
+  followed?: true;
   /** How many subscribers were sent the event, and how many of them have yet to answer. */
   sent: number;
   awaited: number;
@@ -85,6 +87,7 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       buildEvent(topic.id, EVENTS.update, context, versions),
     );
     if (!event) throw new Error("The topic refused the update.");
+    if (statusChange?.reportId === open.id) statusChange.followed = true;
     return { event, reportId: open.id, action, result: "pending", sent: 0, awaited: 0 };
   }
 
@@ -142,8 +145,9 @@ export function createRoy({ topic, broadcast, answerTimeoutMs, emit }: Options) 
       ) {
         throw new Error("There is no status change to retry.");
       }
-      // The same event again would bring back the text and the status of before.
-      if (statusChange.event.event["context.versionId"] !== topic.report.versionId) {
+      // The same event again would bring back the text and the status of before. An open of
+      // the same report is no update, and leaves the retry allowed.
+      if (statusChange.followed) {
         throw new Error("A newer update followed the status change, so it cannot be retried.");
       }
       return publish(statusChange);

@@ -422,6 +422,9 @@ When a tab closes with a report open, Roy keeps the report until a subscriber op
 Until then no subscriber has the report open, and a sign that Roy sends fails at once, with that as the reason.
 
 The duplicate memory of the client does not survive a reload, as [the duplicate rule](#the-duplicate-rule) says.
+The open on load does not stop Roy from retrying a status change that it saw no answer to.
+So a sign that the page was performing when it reloaded can reach the handler again after the reload, under the same `meta.eventId`, even though the backend has performed it.
+The backend's check for a repeated event id is the only thing that keeps that from signing twice.
 
 ## Several tabs
 
