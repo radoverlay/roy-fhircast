@@ -1,0 +1,191 @@
+import { afterEach, expect, test } from "vitest";
+import { type Hub, type HubOptions, startHub } from "../hub/hub.ts";
+import { watch } from "../hub/testing.ts";
+import { CLIENT_APP, CLIENT_USER, connectClient, type TestClient } from "./testing.ts";
+import type { ConnectOptions } from "./types.ts";
+
+let hub: Hub;
+const clients: TestClient[] = [];
+
+async function start(options: HubOptions = {}) {
+  hub = await startHub({ port: 0, pairingTimeoutMs: 30, ...options });
+  return hub;
+}
+
+async function client(overrides?: Partial<ConnectOptions>) {
+  const connected = await connectClient(hub, overrides);
+  clients.push(connected);
+  return connected;
+}
+
+afterEach(async () => {
+  for (const { link } of clients.splice(0)) link.disconnect();
+  await hub.close();
+});
+
+const granted = async () => "granted" as const;
+
+const SESSION = ["POST /session", "POST /session/confirm"];
+const CONFIGURATION = "GET /hub/.well-known/fhircast-configuration";
+
+test("the first connection pairs, starts a session and subscribes", async () => {
+  const roy = { name: "Robin Example", email: "robin@example.org" };
+  const app = { name: "Roy stand-in", version: "1.2.3" };
+  await start({ user: roy, app });
+  const { link, browser, keyStore, states } = await client();
+  expect(states).toEqual([
+    { status: "connecting" },
+    { status: "pairing" },
+    { status: "connecting" },
+    { status: "connected", user: roy, app, protocolVersion: 0 },
+  ]);
+  expect(link.state).toBe(states.at(-1));
+  expect(browser.requests).toEqual([CONFIGURATION, "POST /pair", ...SESSION, "POST /hub"]);
+  expect(hub.subscribers).toEqual([{ name: CLIENT_APP.name, user: CLIENT_USER }]);
+  expect((await keyStore.get(hub.origin))?.key.extractable).toBe(false);
+});
+
+test("a pairing that is denied or not decided stops the link", async () => {
+  await start({ pairing: "deny" });
+  const denied = await client();
+  expect(denied.states.at(-1)).toEqual({ status: "stopped", reason: "pairing-denied" });
+  expect(await denied.keyStore.get(hub.origin)).toBeUndefined();
+  await hub.close();
+
+  await start({ pairing: "timeout" });
+  const undecided = await client();
+  expect(undecided.statuses()).toEqual(["connecting", "pairing", "stopped"]);
+  expect(undecided.link.state).toEqual({ status: "stopped", reason: "pairing-timed-out" });
+});
+
+test("a stored pairing is used again without a prompt", async () => {
+  await start();
+  const first = await client();
+  first.link.disconnect();
+  const second = await client({
+    keyStore: first.keyStore,
+    interactive: false,
+    permission: granted,
+  });
+  expect(second.statuses()).toEqual(["connecting", "connected"]);
+  expect(second.browser.requests).toEqual([CONFIGURATION, ...SESSION, "POST /hub"]);
+});
+
+test("a pairing the hub forgot leads to a new pairing", async () => {
+  await start();
+  const first = await client();
+  const forgotten = await first.keyStore.get(hub.origin);
+  first.link.disconnect();
+  hub.fail.forgetPairing();
+
+  const second = await client({ keyStore: first.keyStore });
+  expect(second.statuses()).toEqual(["connecting", "pairing", "connecting", "connected"]);
+  expect(second.browser.requests).toEqual([
+    CONFIGURATION,
+    "POST /session",
+    "POST /pair",
+    ...SESSION,
+    "POST /hub",
+  ]);
+  expect((await second.keyStore.get(hub.origin))?.pairingId).not.toBe(forgotten?.pairingId);
+});
+
+test("on page load the client waits for a click before it pairs", async () => {
+  await start();
+  const { link, browser, states } = await client({ interactive: false, permission: granted });
+  expect(states).toEqual([{ status: "connecting" }, { status: "pairing-needed" }]);
+  expect(browser.requests).toEqual([CONFIGURATION]);
+
+  expect(await link.connect()).toMatchObject({ status: "connected" });
+  expect(await link.connect()).toBe(link.state);
+  expect(browser.requests.filter((line) => line === "POST /pair")).toHaveLength(1);
+});
+
+test("on page load the client waits for a click before the browser asks permission", async () => {
+  await start();
+  const { link, browser, states } = await client({ interactive: false });
+  expect(states).toEqual([{ status: "connecting" }, { status: "permission-needed" }]);
+  expect(browser.requests).toEqual([]);
+  expect(await link.connect()).toMatchObject({ status: "connected" });
+});
+
+test("forgetting the pairing disconnects, and the next connection pairs again", async () => {
+  await start();
+  const observed = watch(hub);
+  const { link, browser, keyStore } = await client();
+  await link.forgetPairing();
+  expect(link.state).toEqual({ status: "pairing-needed" });
+  expect(await keyStore.get(hub.origin)).toBeUndefined();
+  await observed.next("disconnect");
+
+  await link.connect();
+  expect(link.state.status).toBe("connected");
+  expect(browser.requests.filter((line) => line === "POST /pair")).toHaveLength(2);
+});
+
+test("a wrong hub proof stops the link, and the pairing is kept", async () => {
+  await start();
+  const first = await client();
+  first.link.disconnect();
+  hub.fail.wrongHubProof(true);
+
+  const { link, browser, keyStore } = await client({ keyStore: first.keyStore });
+  expect(link.state).toEqual({ status: "stopped", reason: "wrong-hub-proof" });
+  expect(browser.requests).toEqual([CONFIGURATION, "POST /session"]);
+  expect(await keyStore.get(hub.origin)).toBeDefined();
+});
+
+test("a hub that does not answer is told apart by the browser's permission", async () => {
+  await start();
+  await hub.fail.offline(true);
+  const unknown = await client();
+  expect(unknown.states).toEqual([
+    { status: "connecting" },
+    { status: "unreachable", permission: "prompt" },
+  ]);
+  const running = await client({ permission: granted });
+  expect(running.link.state).toEqual({ status: "unreachable", permission: "granted" });
+  const denied = await client({ permission: async () => "denied" });
+  expect(denied.link.state).toEqual({ status: "permission-denied" });
+
+  await hub.fail.offline(false);
+  expect(await running.link.connect()).toMatchObject({ status: "connected" });
+});
+
+test.each([
+  [CONFIGURATION, 200, { eventsSupported: [], websocketSupport: false }, "hub-error"],
+  ["POST /hub", 500, {}, "hub-error"],
+  ["POST /session/confirm", 200, { protocolVersion: 1 }, "no-shared-version"],
+])(
+  "an answer to %s that the client cannot work with stops the link",
+  async (line, status, body, reason) => {
+    await start();
+    const { link, browser } = await client();
+    link.disconnect();
+    browser.intercept = (requested) =>
+      requested === line ? Response.json(body, { status }) : undefined;
+    expect(await link.connect()).toEqual({ status: "stopped", reason });
+  },
+);
+
+test("disconnect closes the socket, and connect opens a new one", async () => {
+  await start();
+  const observed = watch(hub);
+  const { link, statuses } = await client();
+  link.disconnect();
+  expect(link.state).toEqual({ status: "stopped", reason: "disconnected" });
+  await observed.next("disconnect");
+  expect(hub.subscribers).toEqual([]);
+
+  await link.connect();
+  expect(hub.subscribers).toHaveLength(1);
+  expect(statuses()).toEqual([
+    "connecting",
+    "pairing",
+    "connecting",
+    "connected",
+    "stopped",
+    "connecting",
+    "connected",
+  ]);
+});

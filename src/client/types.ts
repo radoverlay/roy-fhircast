@@ -1,0 +1,99 @@
+import type { LogEntry } from "../protocol/log.ts";
+import type { App, User } from "../protocol/messages.ts";
+import type { KeyStore } from "./keys.ts";
+import type { Fetch, LoopbackPermission } from "./loopback.ts";
+
+/** Why the link stopped. It stays stopped until `link.connect()` is called. */
+export type StopReason =
+  /** `link.disconnect()` was called. */
+  | "disconnected"
+  /** Something other than Roy is listening at the hub address. */
+  | "wrong-hub-proof"
+  /** The user declined the pairing at Roy's prompt. */
+  | "pairing-denied"
+  /** Nobody answered Roy's pairing prompt in time. */
+  | "pairing-timed-out"
+  /** Roy and this client share no protocol version, so one of them needs an update. */
+  | "no-shared-version"
+  /** The hub gave an answer that this client has no rule for. */
+  | "hub-error";
+
+/**
+ * Where the link stands.
+ * Only `connecting`, `pairing` and `reconnecting` change on their own.
+ * Every other state but `connected` waits for `link.connect()`, best called from a click.
+ */
+export type LinkState =
+  | { status: "connecting" }
+  /** Roy shows a prompt that names this website, and waits for the user to approve it. */
+  | { status: "pairing" }
+  /** There is no pairing yet, and making one needs a click. */
+  | { status: "pairing-needed" }
+  /** The browser may ask for permission to reach Roy, which needs a click. */
+  | { status: "permission-needed" }
+  /** The browser, or a policy, blocks this page from reaching Roy. */
+  | { status: "permission-denied" }
+  /**
+   * The hub did not answer.
+   * With the permission `granted`, Roy is not running.
+   * With `prompt` the browser may also have blocked the call, and cannot say which.
+   */
+  | { status: "unreachable"; permission: "granted" | "prompt" }
+  /** `user` is who is signed in to Roy, and `app` is Roy. */
+  | { status: "connected"; user: User; app: App; protocolVersion: number }
+  /** The connection was lost, and the client tries again, waiting longer each time. */
+  | { status: "reconnecting" }
+  | { status: "stopped"; reason: StopReason };
+
+/** The part of the standard `WebSocket` that the client uses. */
+export type Socket = {
+  send(data: string): void;
+  close(): void;
+  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  addEventListener(type: "close", listener: () => void): void;
+};
+
+export type ConnectOptions = {
+  /** The subscriber application. Roy names it in the pairing prompt. */
+  app: App;
+  /** Who is signed in to the subscriber. Roy shows it beside its own user. */
+  user: User;
+  /** Called with each new state, starting with `connecting`. */
+  onState?: (state: LinkState) => void;
+  /**
+   * Whether the call comes from a click, which is the default.
+   * Pass false to connect on page load: the client then stops at `permission-needed` or
+   * `pairing-needed` rather than cause a prompt that the user did not ask for.
+   */
+  interactive?: boolean;
+  /** Receives event names, ids and statuses, never message contents. */
+  log?: (entry: LogEntry) => void;
+
+  // The rest is for tests and unusual setups.
+
+  /** The hub's address. Defaults to `http://127.0.0.1:44769`. */
+  hub?: string;
+  /** The page's origin, as the browser sends it in the `Origin` header. */
+  origin?: string;
+  /** Defaults to IndexedDB. */
+  keyStore?: KeyStore;
+  fetch?: Fetch;
+  WebSocket?: new (url: string) => Socket;
+  /** Reads the browser's permission to reach loopback. */
+  permission?: () => Promise<LoopbackPermission>;
+  /** The wait before the second attempt to reconnect, and the longest wait. */
+  reconnect?: { initialMs?: number; maxMs?: number };
+};
+
+export type Link = {
+  readonly state: LinkState;
+  /**
+   * Connects again after the link stopped or could not connect, and resolves like `connect`.
+   * While the link is connected or already on its way, it changes nothing.
+   */
+  connect(options?: { interactive?: boolean }): Promise<LinkState>;
+  /** Closes the connection and stops reconnecting. Roy keeps the report it has open. */
+  disconnect(): void;
+  /** Disconnects and deletes the stored pairing, so that the next connection pairs again. */
+  forgetPairing(): Promise<void>;
+};

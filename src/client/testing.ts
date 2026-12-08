@@ -1,7 +1,11 @@
 // Helpers for tests that run the client in Node against the stand-in hub.
 
+import { WebSocket } from "ws";
 import { ORIGIN } from "../hub/testing.ts";
+import { memoryKeyStore } from "./keys.ts";
+import { connect } from "./link.ts";
 import type { Fetch } from "./loopback.ts";
+import type { ConnectOptions, LinkState } from "./types.ts";
 
 type BrowserFetch = {
   fetch: Fetch;
@@ -25,3 +29,66 @@ export function browserFetch(origin = ORIGIN): BrowserFetch {
   };
   return browser;
 }
+
+/** A `WebSocket` that sends the `Origin` header a browser would send. */
+export function browserWebSocket(origin = ORIGIN) {
+  return class extends WebSocket {
+    constructor(url: string) {
+      super(url, { origin });
+    }
+  };
+}
+
+export const CLIENT_APP = { name: "Example Worklist", version: "1.0.0" };
+export const CLIENT_USER = { name: "Kim Example", email: "kim@example.org" };
+
+type Status = LinkState["status"];
+
+/**
+ * Connects the real client to a hub, as a page at `ORIGIN` would.
+ * The key store is in memory, and a lost connection is retried within milliseconds.
+ */
+export async function connectClient(
+  hub: { origin: string },
+  overrides: Partial<ConnectOptions> = {},
+) {
+  const browser = browserFetch();
+  const states: LinkState[] = [];
+  const waiting: { status: Status; resolve: (state: LinkState) => void }[] = [];
+  const keyStore = overrides.keyStore ?? memoryKeyStore();
+  const link = await connect({
+    app: CLIENT_APP,
+    user: CLIENT_USER,
+    hub: hub.origin,
+    origin: ORIGIN,
+    fetch: browser.fetch,
+    WebSocket: browserWebSocket(),
+    reconnect: { initialMs: 10, maxMs: 40 },
+    ...overrides,
+    keyStore,
+    onState(state) {
+      states.push(state);
+      overrides.onState?.(state);
+      for (const waiter of waiting.splice(0)) {
+        if (waiter.status === state.status) waiter.resolve(state);
+        else waiting.push(waiter);
+      }
+    },
+  });
+
+  return {
+    link,
+    browser,
+    keyStore,
+    /** Every state so far, in order. */
+    states,
+    statuses: () => states.map(({ status }) => status),
+    /** Resolves with the next state of this status, or at once when it is the current one. */
+    state: (status: Status) =>
+      link.state.status === status
+        ? Promise.resolve(link.state)
+        : new Promise<LinkState>((resolve) => waiting.push({ status, resolve })),
+  };
+}
+
+export type TestClient = Awaited<ReturnType<typeof connectClient>>;
