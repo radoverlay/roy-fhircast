@@ -48,7 +48,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   const SocketImpl: new (url: string) => Socket = options.WebSocket ?? WebSocket;
   const { initialMs = 500, maxMs = 30_000 } = options.reconnect ?? {};
 
-  let state: LinkState = { status: "connecting" };
+  let state: LinkState = { status: "stopped", reason: "disconnected" };
   let socket: Socket | undefined;
   /** Counts the attempts to connect, so that one can tell when it has been replaced. */
   let epoch = 0;
@@ -64,7 +64,11 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     options.onState?.(next);
   }
 
-  const inProgress = (): LinkState => ({ status: resuming ? "reconnecting" : "connecting" });
+  /** Shows that an attempt is under way, once for a run of attempts. */
+  function showProgress() {
+    const status = resuming ? "reconnecting" : "connecting";
+    if (state.status !== status) setState({ status });
+  }
 
   async function newPairing(interactive: boolean, live: () => void): Promise<StoredPairing> {
     if (!interactive) throw new Halt({ status: "pairing-needed" });
@@ -73,7 +77,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     if (typeof pairing !== "string") await keyStore.set(hub, pairing);
     live();
     if (typeof pairing === "string") throw stopped(pairing);
-    setState(inProgress());
+    showProgress();
     return pairing;
   }
 
@@ -226,7 +230,7 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     const mine = ++epoch;
     clearTimeout(timer);
     dropSocket();
-    setState(inProgress());
+    showProgress();
     attempting = run(interactive, mine);
     return attempting;
   }

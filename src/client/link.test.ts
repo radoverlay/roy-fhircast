@@ -189,3 +189,73 @@ test("disconnect closes the socket, and connect opens a new one", async () => {
     "connected",
   ]);
 });
+
+test("a lost socket is replaced under a new session", async () => {
+  await start();
+  const { browser, state, statuses } = await client();
+  const { topic } = hub;
+  browser.requests.length = 0;
+  hub.fail.dropSockets();
+  await state("reconnecting");
+  await state("connected");
+  expect(browser.requests).toEqual([CONFIGURATION, ...SESSION, "POST /hub"]);
+  expect(hub.subscribers).toHaveLength(1);
+  expect(hub.topic).toBe(topic);
+  expect(statuses().slice(-3)).toEqual(["connected", "reconnecting", "connected"]);
+});
+
+test("while Roy is not running the client keeps trying, until it is back", async () => {
+  await start();
+  const { browser, state, states } = await client();
+  await hub.fail.offline(true);
+  await state("reconnecting");
+  browser.requests.length = 0;
+  await expect.poll(() => browser.requests.length, { interval: 5 }).toBeGreaterThan(3);
+  expect(states.at(-1)).toEqual({ status: "reconnecting" });
+  expect(states.filter(({ status }) => status === "reconnecting")).toHaveLength(1);
+
+  await hub.fail.offline(false);
+  await state("connected");
+  expect(hub.subscribers).toHaveLength(1);
+});
+
+test("disconnect ends the attempts to reconnect", async () => {
+  await start();
+  const { link, browser, state } = await client();
+  await hub.fail.offline(true);
+  await state("reconnecting");
+  link.disconnect();
+  await hub.fail.offline(false);
+  browser.requests.length = 0;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(browser.requests).toEqual([]);
+  expect(link.state).toEqual({ status: "stopped", reason: "disconnected" });
+});
+
+test("when Roy restarts the client follows it to the new topic", async () => {
+  await start();
+  const { state } = await client();
+  const { topic } = hub;
+  hub.fail.restart();
+  await state("reconnecting");
+  await state("connected");
+  expect(hub.topic).not.toBe(topic);
+  expect(hub.subscribers).toHaveLength(1);
+});
+
+test("a pairing the hub forgot while connected waits for a click", async () => {
+  await start();
+  const { link, state } = await client();
+  hub.fail.forgetPairing();
+  hub.fail.dropSockets();
+  expect(await state("pairing-needed")).toEqual({ status: "pairing-needed" });
+  expect(await link.connect()).toMatchObject({ status: "connected" });
+});
+
+test("a wrong hub proof on a reconnect stops the link", async () => {
+  await start();
+  const { state } = await client();
+  hub.fail.wrongHubProof(true);
+  hub.fail.dropSockets();
+  expect(await state("stopped")).toEqual({ status: "stopped", reason: "wrong-hub-proof" });
+});
