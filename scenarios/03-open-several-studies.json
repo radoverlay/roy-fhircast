@@ -1,0 +1,56 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber opens a report that covers several studies",
+  "given": ["02-session-start"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "intent": { "do": "open", "case": "several-studies" },
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "json": {
+          "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+          "id": { "$new": "openId" },
+          "event": {
+            "hub.topic": { "$var": "topic" },
+            "hub.event": "DiagnosticReport-open",
+            "context": [
+              {
+                "key": "report",
+                "resource": { "$fixture": "cases.several-studies.report", "status": "registered" }
+              },
+              { "key": "patient", "resource": { "$fixture": "cases.several-studies.patient" } },
+              { "key": "study", "resource": { "$fixture": "cases.several-studies.studies.0" } },
+              { "key": "study", "resource": { "$fixture": "cases.several-studies.studies.1" } }
+            ]
+          }
+        }
+      }
+    },
+    { "actor": "hub", "response": { "status": 202 } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$var": "openId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-open",
+          "context.versionId": { "$new": "openVersion" },
+          "context": [
+            {
+              "key": "report",
+              "resource": { "$fixture": "cases.several-studies.report", "status": "registered" }
+            },
+            { "key": "patient", "resource": { "$fixture": "cases.several-studies.patient" } },
+            { "key": "study", "resource": { "$fixture": "cases.several-studies.studies.0" } },
+            { "key": "study", "resource": { "$fixture": "cases.several-studies.studies.1" } }
+          ]
+        }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": { "$var": "openId" }, "status": 200 } }
+  ]
+}

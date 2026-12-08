@@ -1,0 +1,72 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "The subscriber opens a report that already has draft text",
+  "given": ["02-session-start"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "intent": { "do": "open", "case": "existing-text" },
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "json": {
+          "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+          "id": { "$new": "openId" },
+          "event": {
+            "hub.topic": { "$var": "topic" },
+            "hub.event": "DiagnosticReport-open",
+            "context": [
+              {
+                "key": "report",
+                "resource": {
+                  "$fixture": "cases.existing-text.report",
+                  "status": "partial",
+                  "presentedForm": [
+                    {
+                      "contentType": "text/plain; charset=utf-8",
+                      "data": { "$base64": { "$fixture": "cases.existing-text.facts.report.text" } }
+                    }
+                  ]
+                }
+              },
+              { "key": "patient", "resource": { "$fixture": "cases.existing-text.patient" } },
+              { "key": "study", "resource": { "$fixture": "cases.existing-text.studies.0" } }
+            ]
+          }
+        }
+      }
+    },
+    { "actor": "hub", "response": { "status": 202 } },
+    {
+      "actor": "hub",
+      "frame": {
+        "timestamp": { "$like": "2026-01-15T14:00:00.000Z" },
+        "id": { "$var": "openId" },
+        "event": {
+          "hub.topic": { "$var": "topic" },
+          "hub.event": "DiagnosticReport-open",
+          "context.versionId": { "$new": "openVersion" },
+          "context": [
+            {
+              "key": "report",
+              "resource": {
+                "$fixture": "cases.existing-text.report",
+                "status": "partial",
+                "presentedForm": [
+                  {
+                    "contentType": "text/plain; charset=utf-8",
+                    "data": { "$base64": { "$fixture": "cases.existing-text.facts.report.text" } }
+                  }
+                ]
+              }
+            },
+            { "key": "patient", "resource": { "$fixture": "cases.existing-text.patient" } },
+            { "key": "study", "resource": { "$fixture": "cases.existing-text.studies.0" } }
+          ]
+        }
+      }
+    },
+    { "actor": "subscriber", "frame": { "id": { "$var": "openId" }, "status": 200 } }
+  ]
+}
