@@ -4,7 +4,7 @@ import { contextEntries, isObject, knownEvent } from "../protocol/parse.ts";
 import { type Action, actionForStatus, statusForAction } from "../protocol/status.ts";
 import { type CaseResources, reportCore } from "./build.ts";
 import { decodeReportText, encodeReportText } from "./text.ts";
-import type { Attachment, Bundle, DiagnosticReport, ReportStatus } from "./types.ts";
+import type { Attachment, Bundle, DiagnosticReport, ReportStatus, Resource } from "./types.ts";
 
 export function openContext({ report, patient, studies }: CaseResources): ContextEntry[] {
   return [
@@ -143,19 +143,23 @@ function isAttachments(value: unknown): value is Attachment[] {
   );
 }
 
-function updatedReport(bundle: unknown, reportId: string) {
+/** The text of a report received over the wire. */
+export function reportText(report: Record<string, unknown>): string | undefined {
+  return isAttachments(report.presentedForm) ? decodeReportText(report.presentedForm) : undefined;
+}
+
+function isReport(value: unknown, id: string): value is Resource & Record<string, unknown> {
+  return isObject(value) && value.resourceType === "DiagnosticReport" && value.id === id;
+}
+
+/** The report to act on: the Bundle entry that is the report with this `id`. */
+export function updatedReport(bundle: unknown, reportId: string) {
   if (!isObject(bundle) || bundle.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) {
     return undefined;
   }
   for (const entry of bundle.entry) {
     const resource: unknown = isObject(entry) ? entry.resource : undefined;
-    if (
-      isObject(resource) &&
-      resource.resourceType === "DiagnosticReport" &&
-      resource.id === reportId
-    ) {
-      return resource;
-    }
+    if (isReport(resource, reportId)) return resource;
   }
   return undefined;
 }
@@ -175,8 +179,6 @@ export function parseUpdate({ event }: EventEnvelope): ReportUpdate | undefined 
   const action = typeof report?.status === "string" ? actionForStatus(report.status) : undefined;
   if (!report || !action) return undefined;
 
-  const text = isAttachments(report.presentedForm)
-    ? decodeReportText(report.presentedForm)
-    : undefined;
+  const text = reportText(report);
   return { reportId, action, ...(text !== undefined && { text }), versionId, priorVersionId };
 }
