@@ -176,7 +176,19 @@ The hub answers 202 with a JSON body holding `hub.channel.endpoint`, an unguessa
 
 The subscriber opens that address as given.
 The address is the credential, so the socket carries no token.
-The hub confirms the subscription on the socket, then resends the current open event if there is one.
+The hub confirms the subscription with the first frame on the socket, then resends the current open event if there is one.
+
+```json
+{
+  "hub.mode": "subscribe",
+  "hub.topic": "7f2a1c0e-55b1-4a0c-8f37-2f0d9a6f4b21",
+  "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+  "hub.lease_seconds": 86400
+}
+```
+
+FHIRcast requires `hub.lease_seconds`, but the subscription lasts as long as the socket, and the client does not renew it.
+When the hub ends a subscription, as when the Roy session ends, it sends a frame with `"hub.mode": "denied"`, the same `hub.topic` and `hub.events`, and an optional `hub.reason`, then closes the socket.
 
 ### Event delivery and answer
 
