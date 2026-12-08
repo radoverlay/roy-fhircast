@@ -200,5 +200,6 @@ The tests start the stand-in hub on free loopback ports, and one of them type ch
 
 ## License
 
+Copyright RadOverlay LLC.
 This repository is released under a [Blue Oak Model License 1.0.0](LICENSE.md).
 Contributions are accepted under this license.
