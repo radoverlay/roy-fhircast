@@ -31,8 +31,14 @@ export type LinkState =
   | { status: "connecting" }
   /** Roy shows a prompt that names this website, and waits for the user to approve it. */
   | { status: "pairing" }
-  /** There is no pairing yet, and making one needs a click. */
-  | { status: "pairing-needed" }
+  /**
+   * Roy accepts no pairing of this browser, and making one needs a click.
+   * With `not-paired` the browser holds none.
+   * With `not-recognized` it holds one that the hub answered it does not know: Roy no longer
+   * recognizes this browser, or something other than Roy answered.
+   * The stored pairing is kept, and only `link.connect()` from a click pairs again.
+   */
+  | { status: "pairing-needed"; reason: "not-paired" | "not-recognized" }
   /** The browser may ask for permission to reach Roy, which needs a click. */
   | { status: "permission-needed" }
   /** The browser, or a policy, blocks this page from reaching Roy. */
@@ -127,7 +133,7 @@ export type Link = {
   connect(options?: { interactive?: boolean }): Promise<LinkState>;
   /** Closes the connection and stops reconnecting. Roy keeps the report it has open. */
   disconnect(): void;
-  /** Disconnects and deletes the stored pairing, so that the next connection pairs again. */
+  /** Disconnects and deletes the stored pairing, so that the next `connect()` pairs again. */
   forgetPairing(): Promise<void>;
 
   /**

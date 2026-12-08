@@ -1,6 +1,6 @@
 {
   "$schema": "./scenario.schema.json",
-  "title": "The hub no longer knows the pairing, and the subscriber does not pair on its own",
+  "title": "The hub no longer knows the pairing, and the subscriber waits for its user",
   "given": ["02-session-start"],
   "steps": [
     { "actor": "roy", "action": "forget-pairings" },

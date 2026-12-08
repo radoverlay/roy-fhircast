@@ -13,6 +13,8 @@ import type { Intent } from "./types.ts";
 import { watchSubscriber } from "./watch.ts";
 
 const WAITS = { timeoutMs: 5000, patienceMs: 5000, quietMs: 25 };
+const POLL = { interval: 5, timeout: WAITS.timeoutMs };
+const TRYING = new Set(["connecting", "pairing", "reconnecting"]);
 const { cases } = loadScenarios().fixtures;
 
 /** A page that does with the client what each step intends. */
@@ -38,6 +40,14 @@ function clientPage(hub: Hub) {
 
   async function perform(intent: Intent) {
     if (intent.do === "connect") {
+      if (client) {
+        // A link that waits for its user is asked to connect again, as from a click on the
+        // button that the page shows once the link has stopped trying.
+        const waiting = await link();
+        await expect.poll(() => TRYING.has(waiting.state.status), POLL).toBe(false);
+        void waiting.connect();
+        return;
+      }
       client = connectClient(hub).then((connected) => {
         connected.link.onReportText(handle);
         connected.link.onReportStatus(handle);

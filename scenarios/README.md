@@ -105,6 +105,7 @@ A runner that drives a page performs the intent, and then expects the rest of th
 | Intent                                | What the page does                                                                      |
 | ------------------------------------- | --------------------------------------------------------------------------------------- |
 | `{ "do": "connect" }`                 | Connects to Roy, as from a click. It pairs, starts a session and subscribes on its own. |
+|                                       | A page that connected before asks again, as its "Connect to Roy" button does.           |
 | `{ "do": "open", "case": name }`      | Opens the case `cases.<name>.facts` of the fixtures as a report.                        |
 | `{ "do": "close" }`                   | Closes the report.                                                                      |
 | `{ "do": "succeed" }`                 | Performs the update that Roy sent, a draft or a status change, with success.            |
@@ -248,6 +249,7 @@ A scenario that waits out a timeout of the hub takes that long, 10 seconds for a
 | ----- | ------------------------------------------------------------------------------------------------- |
 | `01`  | A pairing that is approved, denied, or not decided in time.                                       |
 | `02`  | A session with its subscription, a pairing the hub forgot, and a hub proof that is wrong.         |
+|       | After a forgotten pairing the subscriber pairs again only when its user asks.                     |
 | `03`  | Opening a report with one study, with several, and with existing draft text.                      |
 | `04`  | A draft that is stored, one that fails, and a second draft before the first is answered.          |
 | `05`  | Sign, preliminary, addendum and discard, each confirmed and closed.                               |

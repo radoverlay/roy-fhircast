@@ -51,29 +51,61 @@ test("a stored pairing is used again without a prompt", async () => {
   expect(second.browser.requests).toEqual([CONFIGURATION, ...SESSION, "POST /hub"]);
 });
 
-test("a pairing the hub forgot leads to a new pairing", async () => {
+test("a pairing the hub does not know is kept, and only a second request pairs again", async () => {
   const hub = await start();
   const first = await client();
   const forgotten = await first.keyStore.get(hub.origin);
   first.link.disconnect();
   hub.fail.forgetPairing();
 
-  const second = await client({ keyStore: first.keyStore });
-  expect(second.statuses()).toEqual(["connecting", "pairing", "connecting", "connected"]);
-  expect(second.browser.requests).toEqual([
+  // Even a connection that comes from a click does not pair at once.
+  const { link, browser, keyStore, states } = await client({
+    keyStore: first.keyStore,
+    permission: granted,
+  });
+  const waiting = { status: "pairing-needed", reason: "not-recognized" };
+  expect(states).toEqual([{ status: "connecting" }, waiting]);
+  expect(browser.requests).toEqual([CONFIGURATION, "POST /session"]);
+  expect(await keyStore.get(hub.origin)).toBe(forgotten);
+
+  // On page load, or on its own, the client never pairs.
+  browser.requests.length = 0;
+  expect(await link.connect({ interactive: false })).toEqual(waiting);
+  expect(browser.requests).toEqual([CONFIGURATION, "POST /session"]);
+
+  browser.requests.length = 0;
+  expect(await link.connect()).toMatchObject({ status: "connected" });
+  expect(browser.requests).toEqual([
     CONFIGURATION,
     "POST /session",
     "POST /pair",
     ...SESSION,
     "POST /hub",
   ]);
-  expect((await second.keyStore.get(hub.origin))?.pairingId).not.toBe(forgotten?.pairingId);
+  expect((await keyStore.get(hub.origin))?.pairingId).not.toBe(forgotten?.pairingId);
+});
+
+test("a pairing that is not approved leaves the stored key in place", async () => {
+  let decision = true;
+  const hub = await start({ pairing: () => decision });
+  const first = await client();
+  const stored = await first.keyStore.get(hub.origin);
+  first.link.disconnect();
+  hub.fail.forgetPairing();
+  decision = false;
+
+  const { link, keyStore } = await client({ keyStore: first.keyStore });
+  expect(await link.connect()).toEqual({ status: "stopped", reason: "pairing-denied" });
+  expect(await keyStore.get(hub.origin)).toBe(stored);
 });
 
 test("on page load the client waits for a click before it pairs", async () => {
   await start();
   const { link, browser, states } = await client({ interactive: false, permission: granted });
-  expect(states).toEqual([{ status: "connecting" }, { status: "pairing-needed" }]);
+  expect(states).toEqual([
+    { status: "connecting" },
+    { status: "pairing-needed", reason: "not-paired" },
+  ]);
   expect(browser.requests).toEqual([CONFIGURATION]);
 
   expect(await link.connect()).toMatchObject({ status: "connected" });
@@ -94,7 +126,7 @@ test("forgetting the pairing disconnects, and the next connection pairs again", 
   const observed = watch(hub);
   const { link, browser, keyStore } = await client();
   await link.forgetPairing();
-  expect(link.state).toEqual({ status: "pairing-needed" });
+  expect(link.state).toEqual({ status: "pairing-needed", reason: "not-paired" });
   expect(await keyStore.get(hub.origin)).toBeUndefined();
   await observed.next("disconnect");
 
@@ -240,8 +272,10 @@ test("a pairing the hub forgot while connected waits for a click", async () => {
   const hub = await start();
   const { link, state } = await client();
   hub.fail.forgetPairing();
-  hub.fail.dropSockets();
-  expect(await state("pairing-needed")).toEqual({ status: "pairing-needed" });
+  expect(await state("pairing-needed")).toEqual({
+    status: "pairing-needed",
+    reason: "not-recognized",
+  });
   expect(await link.connect()).toMatchObject({ status: "connected" });
 });
 

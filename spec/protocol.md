@@ -57,9 +57,13 @@ It answers 413 to a request whose body is over 1 MiB, and closes a socket that s
 A request whose path it cannot parse is refused like any other unknown path, and must not end the hub.
 
 These checks defend against other websites.
-They do not defend against another program on the same machine, which can send any `Origin` it likes.
+They do not defend against another program on the same machine, which can send any `Origin` it likes, and can listen on the port itself while Roy is not running.
+[What the proofs show](#what-the-proofs-show) says what follows from that.
 
-A machine shared by several users at once is out of scope, since they would collide on the port.
+A machine that several users are signed in to at once, such as a terminal server or a workstation with fast user switching, is unsafe for this link.
+Every session on such a machine shares the loopback address.
+One user's browser reaches another user's hub, and one user's program can take the port and receive what another user's page sends.
+Roy must not run its hub where another user's session can reach its loopback address.
 
 A page served from a public address needs the browser's permission to reach loopback.
 [Browser access to loopback](../docs/browser.md) has the rules, which the client follows.
@@ -80,8 +84,10 @@ Once per browser and origin.
 3. If approved, the hub answers `200 { pairingId, secret }`, where `secret` is 32 random bytes as base64url without padding. If denied it answers 403, and with no decision in time, 408. It answers 400 to a request it cannot read, or one whose `protocolVersions` holds no version it supports.
 4. The client imports the decoded bytes as a non-extractable HMAC-SHA-256 key and stores it in IndexedDB with the `pairingId`.
 
-A script injected into the page could use the key but could not copy it out.
-Clearing site data deletes the key, after which the subscriber pairs again.
+A key that is not extractable cannot be read back out of IndexedDB, by the page or by a script injected into it later.
+That is all it gives.
+The secret crosses the page's script once, in the pairing answer, and a script in the page can use the stored key, or ask for a pairing of its own, which Roy's prompt shows under the same origin.
+Clearing site data deletes the key, after which the browser has no pairing.
 
 ### Start a session
 
@@ -92,7 +98,7 @@ On every page load.
 2. The client verifies `hubProof`. A failure means something else is listening on the port, and the client stops.
 3. The subscriber sends `POST /session/confirm` with `{ pairingId, hubNonce, clientProof, user }`.
    The hub answers `{ "hub.url", "hub.topic", access_token, expires_in, protocolVersion, user, app }`.
-4. The hub answers 401 to an unknown `pairingId` or a `clientProof` that does not verify, and the subscriber pairs again.
+4. The hub answers 401 to a `pairingId` that it does not know for this origin, in either request, and to a `clientProof` that does not verify.
 
 A pairing belongs to the origin that made it.
 To any other origin its `pairingId` is unknown.
@@ -101,7 +107,6 @@ The same holds for what a session gives: an `access_token` and a socket address 
 A `hubNonce` works once, and for 60 seconds.
 The hub answers 401 to one it did not issue, has already confirmed, or issued more than 60 seconds ago.
 A confirm that fails spends the nonce too.
-The client then starts the session again from step 1.
 
 The subscriber then uses `access_token` as the bearer token on subscribe, publish and get-context.
 The hub creates the topic, one per Roy session.
@@ -124,6 +129,18 @@ This document is version 0.
 }
 ```
 
+### When the hub answers 401
+
+1. After a 401 to the confirm request, the client runs the exchange once more from step 1, since the nonce is spent.
+2. A 401 to `POST /session`, or to the second confirm, means that the hub does not know the pairing.
+   The client keeps the stored key and does not pair.
+   It tells the page that a pairing is needed because Roy no longer recognizes this browser.
+3. Only a request from the user after that, such as a click on a button in the page, makes the client pair again.
+   The client replaces the stored key once the new pairing has succeeded, and a pairing that is denied or times out leaves it in place.
+
+The same holds on page load, on a reconnect and when a token is renewed.
+The client never pairs on its own, since a pairing raises a prompt in Roy, and since a 401 does not show who answered.
+
 ### Proofs
 
 Each nonce is 32 random bytes as base64url without padding, which is 43 characters.
@@ -139,6 +156,19 @@ clientProof = HMAC-SHA-256(secret, "client\n" + clientNonce + "\n" + hubNonce + 
 The nonces go in as the base64url strings that were sent, not as decoded bytes.
 `origin` is the serialized origin exactly as the browser sends it in the `Origin` header, such as `https://pacs.example.org`.
 The hub compares proofs in constant time.
+
+### What the proofs show
+
+`hubProof` shows that whatever answered holds the pairing secret, and `clientProof` shows the same of the page.
+So a session under a stored pairing reaches the Roy that the user paired with, and not something else that listens on the port.
+
+The proofs show nothing about a pairing itself.
+`POST /pair` is answered by whatever listens on the port at that moment, so a first pairing, and every new one, trusts the listener.
+A 401 can come from anything too.
+A program on the same machine that listens on the port while Roy is not running can answer 401 to a session and then answer a pair request itself, with no prompt in Roy.
+This protocol does not defend against that program, as [hub address](#hub-address) says.
+What [the rules for a 401](#when-the-hub-answers-401) do is make that path need the user: a page that is paired never pairs again unless its user asks, after being told that Roy no longer recognizes the browser.
+A user who is asked to pair again and sees no prompt in Roy should not go on.
 
 ### Who is signed in
 
@@ -633,7 +663,7 @@ If the subscriber still has a report open, the client then publishes its `Diagno
 The open published again carries the status and the text that the subscriber has stored by then.
 
 In step 1 the hub may answer 401 because it no longer knows the pairing.
-A new pairing raises a prompt in Roy, so the client makes one only when the user asks it to connect.
+The client then waits for its user, as in [when the hub answers 401](#when-the-hub-answers-401).
 
 An event the subscriber was handling when the socket dropped is unanswered.
 The client does not answer it on the new socket.

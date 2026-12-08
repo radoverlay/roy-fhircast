@@ -1,0 +1,99 @@
+{
+  "$schema": "./scenario.schema.json",
+  "title": "After the hub did not know the pairing, the subscriber pairs again when the user asks",
+  "given": ["02-session-unknown-pairing"],
+  "steps": [
+    {
+      "actor": "subscriber",
+      "intent": { "do": "connect" },
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": { "pairingId": { "$var": "pairingId" }, "clientNonce": { "$new": "clientNonce" } }
+      }
+    },
+    { "actor": "hub", "response": { "status": 401 } },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/pair",
+        "json": {
+          "client": { "name": { "$like": "Example Worklist" }, "version": { "$like": "1.0.0" } },
+          "protocolVersions": [0]
+        }
+      }
+    },
+    { "actor": "roy", "action": "approve-pairing" },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": { "pairingId": { "$new": "pairingId" }, "secret": { "$new": "secret" } }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session",
+        "json": { "pairingId": { "$var": "pairingId" }, "clientNonce": { "$new": "clientNonce" } }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": { "hubNonce": { "$new": "hubNonce" }, "hubProof": { "$proof": "hub" } }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/session/confirm",
+        "json": {
+          "pairingId": { "$var": "pairingId" },
+          "hubNonce": { "$var": "hubNonce" },
+          "clientProof": { "$proof": "client" },
+          "user": { "name": { "$like": "Kim Example" }, "email": { "$like": "kim@example.org" } }
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": {
+        "status": 200,
+        "json": { "hub.topic": { "$var": "topic" }, "access_token": { "$new": "token" } }
+      }
+    },
+    {
+      "actor": "subscriber",
+      "request": {
+        "method": "POST",
+        "path": "/hub",
+        "bearer": { "$var": "token" },
+        "form": {
+          "hub.channel.type": "websocket",
+          "hub.mode": "subscribe",
+          "hub.topic": { "$var": "topic" },
+          "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror"
+        }
+      }
+    },
+    {
+      "actor": "hub",
+      "response": { "status": 202, "json": { "hub.channel.endpoint": { "$new": "endpoint" } } }
+    },
+    { "actor": "subscriber", "socket": "open", "url": { "$var": "endpoint" } },
+    {
+      "actor": "hub",
+      "frame": {
+        "hub.mode": "subscribe",
+        "hub.topic": { "$var": "topic" },
+        "hub.events": "DiagnosticReport-open,DiagnosticReport-update,DiagnosticReport-close,syncerror",
+        "hub.lease_seconds": { "$like": 86400 }
+      }
+    }
+  ]
+}

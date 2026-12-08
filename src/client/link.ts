@@ -70,6 +70,8 @@ export async function connect(options: ConnectOptions): Promise<Link> {
   let resuming = false;
   let delay = initialMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The id of the stored pairing that the hub answered it does not know, once reported. */
+  let unrecognized: string | undefined;
 
   function setState(next: LinkState) {
     state = next;
@@ -83,13 +85,20 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     if (state.status !== status) setState({ status });
   }
 
-  async function newPairing(interactive: boolean, live: () => void): Promise<StoredPairing> {
-    if (!interactive) throw new Halt({ status: "pairing-needed" });
+  async function newPairing(
+    interactive: boolean,
+    live: () => void,
+    reason: "not-paired" | "not-recognized",
+  ): Promise<StoredPairing> {
+    if (!interactive) throw new Halt({ status: "pairing-needed", reason });
     setState({ status: "pairing" });
     const pairing = await pair(target, app);
-    if (typeof pairing !== "string") await keyStore.set(hub, pairing);
     live();
     if (typeof pairing === "string") throw stopped(pairing);
+    // An earlier key is replaced only now that Roy's user has approved a new one.
+    await keyStore.set(hub, pairing);
+    live();
+    unrecognized = undefined;
     showProgress();
     return pairing;
   }
@@ -99,15 +108,18 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     live();
     let result = await startSession(
       target,
-      stored ?? (await newPairing(interactive, live)),
+      stored ?? (await newPairing(interactive, live, "not-paired")),
       user,
       origin,
     );
     live();
     if (result === "unknown-pairing" && stored) {
-      // The hub forgot the pairing, so the client pairs again.
-      await keyStore.delete(hub);
-      result = await startSession(target, await newPairing(interactive, live), user, origin);
+      // A 401 proves nothing about who answered, so the key is kept and the page is told.
+      // Only a request from the user that follows pairs again.
+      const told = unrecognized === stored.pairingId;
+      unrecognized = stored.pairingId;
+      const pairing = await newPairing(interactive && told, live, "not-recognized");
+      result = await startSession(target, pairing, user, origin);
       live();
     }
     if (typeof result !== "string") return result;
@@ -364,7 +376,8 @@ export async function connect(options: ConnectOptions): Promise<Link> {
     onReportStatus: (handler) => reports.setStatusHandler(handler),
     onSyncError: (handler) => reports.setSyncErrorHandler(handler),
     async forgetPairing() {
-      halt({ status: "pairing-needed" });
+      halt({ status: "pairing-needed", reason: "not-paired" });
+      unrecognized = undefined;
       await keyStore.delete(hub);
     },
   };
