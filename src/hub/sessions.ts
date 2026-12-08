@@ -1,0 +1,159 @@
+import { PROTOCOL_VERSION } from "../protocol/constants.ts";
+import type { App, SessionConfirmResponse, User } from "../protocol/messages.ts";
+import { isObject } from "../protocol/parse.ts";
+import { hubProof, importSecret, randomToken, verifyClientProof } from "../protocol/proof.ts";
+import type { Reply } from "./http.ts";
+import type { PairingStore } from "./pairings.ts";
+
+export type PairingRequest = { origin: string; client: App };
+
+/** A callback stands for the prompt that names the website, and resolves to the user's decision. */
+export type PairingPolicy =
+  | "approve"
+  | "deny"
+  | "timeout"
+  | ((request: PairingRequest) => boolean | Promise<boolean>);
+
+/** What a bearer token stands for. */
+export type Session = { pairingId: string; client: App; user: User; expires: number };
+
+type Options = {
+  pairings: PairingStore;
+  policy: PairingPolicy;
+  pairingTimeoutMs: number;
+  tokenLifetimeSeconds: number;
+  /** The part of the session answer that describes the hub and Roy. */
+  describe: () => Pick<SessionConfirmResponse, "hub.url" | "hub.topic" | "user" | "app">;
+};
+
+function isApp(value: unknown): value is App {
+  return isObject(value) && typeof value.name === "string" && typeof value.version === "string";
+}
+
+function isUser(value: unknown): value is User {
+  return isObject(value) && typeof value.name === "string" && typeof value.email === "string";
+}
+
+/** Pairing, the session exchange and the bearer tokens it issues. */
+export function createSessions(options: Options) {
+  const { pairings, tokenLifetimeSeconds } = options;
+  const nonces = new Map<string, { pairingId: string; clientNonce: string }>();
+  const tokens = new Map<string, Session>();
+  let wrongHubProof = false;
+
+  /** Undefined when nobody decides in time. */
+  function decide(request: PairingRequest): Promise<boolean | undefined> {
+    const { policy } = options;
+    if (policy === "approve" || policy === "deny") return Promise.resolve(policy === "approve");
+    // An abort timer does not keep the process alive, so none is left to clear.
+    const timeout = new Promise<undefined>((resolve) => {
+      const signal = AbortSignal.timeout(options.pairingTimeoutMs);
+      signal.addEventListener("abort", () => resolve(undefined));
+    });
+    return policy === "timeout" ? timeout : Promise.race([policy(request), timeout]);
+  }
+
+  // A pairing belongs to the origin the user approved.
+  function pairingFor(pairingId: string, origin: string) {
+    const pairing = pairings.get(pairingId);
+    return pairing?.origin === origin ? pairing : undefined;
+  }
+
+  return {
+    async pair(origin: string, body: unknown): Promise<Reply> {
+      if (
+        !isObject(body) ||
+        !isApp(body.client) ||
+        !Array.isArray(body.protocolVersions) ||
+        !body.protocolVersions.includes(PROTOCOL_VERSION)
+      ) {
+        return { status: 400 };
+      }
+      const approved = await decide({ origin, client: body.client });
+      if (!approved) return { status: approved === undefined ? 408 : 403 };
+      const { pairingId, secret } = pairings.add(origin, body.client);
+      return { status: 200, body: { pairingId, secret } };
+    },
+
+    async start(origin: string, body: unknown): Promise<Reply> {
+      if (
+        !isObject(body) ||
+        typeof body.pairingId !== "string" ||
+        typeof body.clientNonce !== "string"
+      ) {
+        return { status: 400 };
+      }
+      const { pairingId, clientNonce } = body;
+      const pairing = pairingFor(pairingId, origin);
+      if (!pairing) return { status: 401 };
+      const hubNonce = randomToken();
+      nonces.set(hubNonce, { pairingId, clientNonce });
+      const key = await importSecret(pairing.secret);
+      const proof = wrongHubProof
+        ? randomToken()
+        : await hubProof(key, { clientNonce, hubNonce, origin });
+      return { status: 200, body: { hubNonce, hubProof: proof } };
+    },
+
+    async confirm(origin: string, body: unknown): Promise<Reply> {
+      if (
+        !isObject(body) ||
+        typeof body.pairingId !== "string" ||
+        typeof body.hubNonce !== "string" ||
+        typeof body.clientProof !== "string" ||
+        !isUser(body.user)
+      ) {
+        return { status: 400 };
+      }
+      const { pairingId, hubNonce, clientProof, user } = body;
+      const nonce = nonces.get(hubNonce);
+      // A nonce works once, whether or not the proof verifies.
+      nonces.delete(hubNonce);
+      const pairing = pairingFor(pairingId, origin);
+      if (!pairing || nonce?.pairingId !== pairingId) return { status: 401 };
+      const key = await importSecret(pairing.secret);
+      const parts = { clientNonce: nonce.clientNonce, hubNonce, origin };
+      if (!(await verifyClientProof(key, parts, clientProof))) return { status: 401 };
+
+      const token = randomToken();
+      tokens.set(token, {
+        pairingId,
+        client: pairing.client,
+        user: { name: user.name, email: user.email },
+        expires: Date.now() + tokenLifetimeSeconds * 1000,
+      });
+      const answer: SessionConfirmResponse = {
+        ...options.describe(),
+        access_token: token,
+        expires_in: tokenLifetimeSeconds,
+        protocolVersion: PROTOCOL_VERSION,
+      };
+      return { status: 200, body: answer };
+    },
+
+    /** The session of a request's `Authorization` header, when its token is valid. */
+    authorize(header: string | undefined): Session | undefined {
+      const session = tokens.get(header?.match(/^Bearer (.+)$/)?.[1] ?? "");
+      return session && session.expires > Date.now() ? session : undefined;
+    },
+
+    /** Forgets one pairing, or all of them, with the tokens issued under it. */
+    forget(pairingId?: string) {
+      pairings.forget(pairingId);
+      for (const [token, session] of tokens) {
+        if (pairingId === undefined || session.pairingId === pairingId) tokens.delete(token);
+      }
+    },
+
+    /** Drops every token and every nonce not yet confirmed. */
+    reset() {
+      tokens.clear();
+      nonces.clear();
+    },
+
+    /** While set, the session answer carries a proof that does not verify. */
+    setWrongHubProof(on: boolean) {
+      wrongHubProof = on;
+    },
+  };
+}
